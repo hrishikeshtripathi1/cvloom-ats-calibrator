@@ -16,3 +16,10 @@ An end-to-end NLP & GenAI web application that parses candidate resumes, extract
 1. Install dependencies: `pip install -r requirements.txt`
 2. Add `GEMINI_API_KEY=your_api_key` inside a `.env` file
 3. Launch the app: `streamlit run app.py`
+---
+
+## © Copyright & Usage
+
+**Copyright © 2026 Hrishikesh Tripathi. All Rights Reserved.**
+
+This repository is published publicly for portfolio and evaluation purposes only. Unauthorized copying, reproduction, modification, distribution, or commercial use of this source code, architecture, or UI design without explicit written permission from the author is strictly prohibited.

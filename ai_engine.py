@@ -1,17 +1,16 @@
-import re                                  # Used for exact word-boundary keyword matching
-import time                                # Used to pause 1 second between model retries
-from pydantic import BaseModel, Field      # Enforces strict JSON structure from the LLM
-from google import genai                   # Official Google Gemini SDK
-from google.genai import types             # Configuration types for Gemini API calls
+import re
+import time
+from pydantic import BaseModel, Field
+from google import genai
+from google.genai import types
 
 
-# ==========================================
-# 1. PYDANTIC DATA SCHEMAS (STRUCTURED OUTPUT)
-# ==========================================
 class BulletCalibration(BaseModel):
-    """Represents a single before-and-after resume bullet improvement."""
+    section_source: str = Field(
+        description="Either 'Experience' or 'Projects' indicating where this bullet came from."
+    )
     original_bullet: str = Field(
-        description="Exact original bullet text from the candidate's resume."
+        description="Exact original bullet text from Experience or Projects (without leading bullet symbol)."
     )
     rewritten_bullet: str = Field(
         description="Upgraded bullet incorporating exact JD keywords."
@@ -29,26 +28,19 @@ class FullResumeCalibration(BaseModel):
         description="A rewritten 3 to 4 line Professional Summary tailored to the Target JD and selected tone, weaving in top JD keywords without fabricating experience."
     )
     bullet_calibrations: list[BulletCalibration] = Field(
-        description="5 to 6 high-impact bullet upgrades where original_bullet appears verbatim inside the candidate's resume."
+        description="5 to 7 high-impact bullet upgrades drawn from PROFESSIONAL EXPERIENCE and PROJECTS (if present)."
     )
     recruiter_pitch: str = Field(description="Short 3-sentence outreach message to a hiring manager.")
-    honesty_verification: str = Field(description="Audit confirming zero fabricated roles, companies, or unverified metrics.")
+    honesty_verification: str = Field(description="Audit confirming zero fabricated roles, companies, certifications, or unverified metrics.")
 
 
-# ==========================================
-# 2. DETERMINISTIC ATS KEYWORD SCORER
-# ==========================================
 def normalize_text(text: str) -> str:
-    """Normalizes hyphens, punctuation, and simple plurals for accurate ATS matching."""
     cleaned = re.sub(r"[-_/]", " ", text.lower())
     cleaned = re.sub(r"[^\w\s]", "", cleaned)
     return " ".join(cleaned.split())
 
+
 def compute_keyword_match_score(resume_text: str, all_keywords: list[str]) -> tuple[int, int]:
-    """
-    Calculates what percentage of the extracted JD keywords appear in the resume.
-    Handles hyphen/space variations and singular/plural forms cleanly.
-    """
     if not resume_text or not all_keywords:
         return 0, 0
 
@@ -57,7 +49,6 @@ def compute_keyword_match_score(resume_text: str, all_keywords: list[str]) -> tu
 
     for kw in all_keywords:
         norm_kw = normalize_text(kw)
-        # Check exact normalized phrase or singular stem (e.g., "kpis" -> "kpi")
         stem_kw = norm_kw[:-1] if norm_kw.endswith("s") and len(norm_kw) > 3 else norm_kw
         if norm_kw in norm_resume or stem_kw in norm_resume:
             matched += 1
@@ -79,19 +70,22 @@ def run_calibration(
         "CRITICAL INSTRUCTIONS:\n"
         "1. Extract 12 to 15 core skills, tools, and domain keywords from the Target Job Description into all_jd_keywords.\n"
         "2. Write a punchy 3-4 sentence tailored_summary aligned to the Target JD and tone.\n"
-        "3. Provide 5 to 6 bullet improvements in bullet_calibrations. Copy the exact original bullet from the resume into original_bullet.\n"
+        "3. Provide 5 to 7 bullet improvements in bullet_calibrations:\n"
+        "   - Draw primarily from PROFESSIONAL EXPERIENCE.\n"
+        "   - If a PROJECTS section exists, include 1 to 2 minor keyword/impact refinements for project bullets as well.\n"
+        "   - DO NOT touch, modify, or generate bullets for CERTIFICATIONS, EDUCATION, or TECHNICAL SKILLS.\n"
+        "   - Copy the exact original bullet text (without leading '•') into original_bullet.\n"
         "4. 100% KEYWORD COVERAGE RULE: Ensure EVERY SINGLE keyword listed in all_jd_keywords is either already present in the resume OR naturally woven into tailored_summary and rewritten_bullet so accepting all edits achieves a 100% keyword match!\n"
-        "5. STRICT HONESTY RULE: Never invent fake job titles, fake companies, or unverified metrics.\n\n"
+        "5. STRICT HONESTY RULE: Never invent fake job titles, fake companies, fake certifications, or unverified metrics.\n\n"
         f"CANDIDATE RESUME:\n{resume_text}\n\n"
         f"TARGET JOB DESCRIPTION:\n{jd_text}"
     )
     errors = []
     for model_name in [
-        "gemini-3.5-flash-lite",
-        "gemini-3.5-flash",
-        "gemini-3.8-flash",
-        "gemini-2.5-flash-lite",
-    ]:
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.8-flash",
+]:
         try:
             response = client.models.generate_content(
                 model=model_name,

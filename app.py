@@ -112,7 +112,7 @@ with left_col:
         job_description = st.text_area(
             "Target Job Description",
             height=175,
-            placeholder="Paste target job description here (requirements, tools, responsibilities)...",
+            placeholder="Paste job description here (requirements, tools, responsibilities)...",
             label_visibility="collapsed",
         )
         st.markdown("**Calibration Tone**")
@@ -406,7 +406,7 @@ with right_col:
                     if edited_cl != st.session_state.live_cover_letter:
                         st.session_state.live_cover_letter = edited_cl
                         st.rerun()
-                                cl_docx_bytes = build_cover_letter_docx(
+                cl_docx_bytes = build_cover_letter_docx(
                     st.session_state.live_resume_text,
                     st.session_state.live_cover_letter,
                     recipient_name=recipient_input,

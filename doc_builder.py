@@ -13,7 +13,6 @@ URL_OR_EMAIL_RE = re.compile(
     r"(\[[^\]]+\]\([^)]+\)|(?:https?://|www\.)\S+|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})"
 )
 
-
 # ==========================================
 # 1. SUMMARY REPLACEMENT ENGINE
 # ==========================================
@@ -46,7 +45,6 @@ def replace_summary_in_resume(resume_text: str, new_summary: str) -> str:
     lines[insert_pos:insert_pos] = ["", "PROFESSIONAL SUMMARY", new_summary.strip(), ""]
     return "\n".join(lines)
 
-
 # ==========================================
 # 2. IN-PLACE BULLET REPLACEMENT ENGINE
 # ==========================================
@@ -76,7 +74,6 @@ def smart_replace_in_resume(resume_text: str, target_bullet: str, replacement_bu
 
     return resume_text
 
-
 # ==========================================
 # 3. WORD XML HELPERS (BORDERS & HYPERLINKS)
 # ==========================================
@@ -91,7 +88,6 @@ def add_bottom_border(paragraph):
     bottom.set(qn("w:color"), "1E293B")
     pBdr.append(bottom)
     pPr.append(pBdr)
-
 
 def add_hyperlink(paragraph, url: str, display_text: str, bold: bool = False):
     """Injects a clickable, ATS-safe hyperlink into a Word paragraph."""
@@ -125,7 +121,6 @@ def add_hyperlink(paragraph, url: str, display_text: str, bold: bool = False):
     hyperlink.append(new_run)
     paragraph._p.append(hyperlink)
 
-
 def add_text_with_links(paragraph, text: str, bold: bool = False, italic: bool = False):
     """Renders [Label](URL) as clean clickable labels, plus raw URLs/emails."""
     parts = URL_OR_EMAIL_RE.split(text)
@@ -153,7 +148,6 @@ def add_text_with_links(paragraph, text: str, bold: bool = False, italic: bool =
             run = paragraph.add_run(part)
             run.bold = bold
             run.italic = italic
-
 
 # ==========================================
 # 4. ATS RESUME .DOCX GENERATOR
@@ -248,7 +242,6 @@ def build_ats_docx(resume_text: str) -> bytes:
     buffer.seek(0)
     return buffer.getvalue()
 
-
 # ==========================================
 # 5. MATCHING ATS COVER LETTER .DOCX GENERATOR
 # ==========================================
@@ -269,7 +262,6 @@ def build_cover_letter_docx(resume_text: str, cover_letter_body: str, recipient_
     style.font.name = "Calibri"
     style.font.size = Pt(10.5)
 
-    # Extract candidate name and contact line from the top of the resume
     lines = [l.strip() for l in resume_text.splitlines() if l.strip()]
     candidate_name = lines[0] if len(lines) > 0 else ""
     contact_line = lines[1] if len(lines) > 1 else ""
@@ -289,13 +281,11 @@ def build_cover_letter_docx(resume_text: str, cover_letter_body: str, recipient_
         add_text_with_links(p_contact, contact_line)
         add_bottom_border(p_contact)
 
-    # Salutation
     salutation = f"Dear {recipient_name.strip()}," if recipient_name.strip() else "Dear Hiring Manager,"
     p_greet = doc.add_paragraph(salutation)
     p_greet.paragraph_format.space_before = Pt(6)
     p_greet.paragraph_format.space_after = Pt(8)
 
-    # Cover letter body paragraphs (strip any accidental greeting/sign-off duplicates)
     raw_paras = [p.strip() for p in cover_letter_body.strip().split("\n\n") if p.strip()]
     for para in raw_paras:
         lower_p = para.lower()
@@ -308,7 +298,6 @@ def build_cover_letter_docx(resume_text: str, cover_letter_body: str, recipient_
         p.paragraph_format.line_spacing = 1.15
         add_text_with_links(p, clean_p)
 
-    # Sign-off and return bytes (this is the missing part!)
     p_sign = doc.add_paragraph()
     p_sign.paragraph_format.space_before = Pt(6)
     p_sign.paragraph_format.space_after = Pt(0)
@@ -322,17 +311,18 @@ def build_cover_letter_docx(resume_text: str, cover_letter_body: str, recipient_
     buffer.seek(0)
     return buffer.getvalue()
 
+# ==========================================
+# 6. DYNAMIC SAFE FILENAME BUILDER
+# ==========================================
 def build_safe_filename(resume_text: str, role: str, company: str, doc_type: str) -> str:
     """
-    Dynamically builds a clean, generalized filename from the uploaded resume's
-    candidate name, target role, and target company (e.g., 'Jane_Doe_Data_Scientist_Acme_Resume.docx').
+    Dynamically builds a clean filename from the candidate's name, target role,
+    and target company (e.g., 'Jane_Doe_Data_Scientist_Acme_Resume.docx').
     """
-    # Dynamically grab the candidate's full name from the first non-empty line of the uploaded resume
     lines = [l.strip() for l in resume_text.splitlines() if l.strip()]
     raw_name = lines[0] if lines else "Candidate"
 
     def _clean(part: str, fallback: str) -> str:
-        # Replace spaces and special characters with underscores so the filename is OS-safe
         cleaned = re.sub(r"[^A-Za-z0-9]+", "_", part.strip()).strip("_")
         return cleaned if cleaned else fallback
 
@@ -340,17 +330,3 @@ def build_safe_filename(resume_text: str, role: str, company: str, doc_type: str
     role_part = _clean(role, "Role")
     comp_part = _clean(company, "Company")
     return f"{user_part}_{role_part}_{comp_part}_{doc_type}.docx"
-
-
-    # Sign-off
-    p_sign = doc.add_paragraph()
-    p_sign.paragraph_format.space_before = Pt(6)
-    p_sign.paragraph_format.space_after = Pt(0)
-    p_sign.paragraph_format.line_spacing = 1.15
-    p_sign.add_run("Sincerely,\n")
-    r_sig = p_sign.add_run(candidate_name)
-    r_sig.bold = True
-    buffer = BytesIO()
-    doc.save(buffer)
-    buffer.seek(0)
-    return buffer.getvalue()

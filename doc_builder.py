@@ -204,7 +204,6 @@ def build_ats_docx(resume_text: str) -> bytes:
 
         else:
             left_txt, right_txt = split_left_right(line)
-
             if " || " in line or line.endswith(" ||"):
                 add_text_with_links(p, left_txt, italic=True)
                 if right_txt:

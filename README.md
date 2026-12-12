@@ -1,22 +1,23 @@
-﻿# CVLoom — Context-Aware ATS Resume Calibrator
 
-An end-to-end NLP & GenAI web application that parses candidate resumes, extracts critical Applicant Tracking System (ATS) keywords from target job descriptions, and calibrates experience bullets in place—exporting a compact, executive-formatted `.docx` resume.
+CVLoom — Context-Aware ATS Resume & Cover Letter Calibrator
 
-## Production Architecture
+An end-to-end NLP & GenAI web application that normalizes multi-layout candidate resumes, extracts critical Applicant Tracking System (ATS) keywords from target job descriptions, calibrates experience and project bullets in place using Google's XYZ formula, and generates a matching tailored cover letter—exporting executive-formatted .docx files named automatically by candidate, position, and company.
 
-- `app.py`: Streamlit SaaS UI, session state management & live white-paper preview
-- `parser.py`: PyMuPDF text extraction, line-stitching & global location parser
-- `ai_engine.py`: Gemini structured-output calibration, Pydantic schemas & ATS scoring
-- `doc_builder.py`: Fuzzy `difflib` in-place replacement & right-tab-aligned `.docx` builder
-- `requirements.txt`: Python dependencies
-- `.gitignore`: Protects `.env` API keys and local virtual environments
+Production Architecture
 
-## Run Locally
+• app.py: Streamlit SaaS UI, live ATS keyword radar, interactive upgrade queue, white-paper resume & cover letter previews & dynamic .docx downloads
+• parser.py: PyMuPDF block-sorted text and embedded hyperlink extractor with LLM structural normalization across diverse resume layouts
+• ai_engine.py: Gemini structured-output calibration, Pydantic schemas, XYZ-formatted bullet rewrites, tailored cover letter generation, role/company extraction & deterministic ATS scoring
+• doc_builder.py: Fuzzy difflib in-place replacement, clickable OpenXML hyperlink injection, matching resume & cover letter .docx builders & dynamic filename generator
+• requirements.txt: Python dependencies
+• .gitignore: Protects .env API keys and local virtual environments
 
-1. Install dependencies: `pip install -r requirements.txt`
-2. Add `GEMINI_API_KEY=your_api_key` inside a `.env` file
-3. Launch the app: `streamlit run app.py`
----
+Run Locally
+
+1. Install dependencies: pip install -r requirements.txt
+2. Add GEMINI_API_KEY=your_api_key inside a .env file
+3. Launch the app: streamlit run app.py
+
 
 ## © Copyright & Usage
 

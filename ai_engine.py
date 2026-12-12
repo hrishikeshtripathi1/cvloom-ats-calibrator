@@ -1,11 +1,15 @@
-import re
-import time
-from pydantic import BaseModel, Field
-from google import genai
-from google.genai import types
+import re                                  # Used for exact word-boundary keyword matching
+import time                                # Used to pause 1 second between model retries
+from pydantic import BaseModel, Field      # Enforces strict JSON structure from the LLM
+from google import genai                   # Official Google Gemini SDK
+from google.genai import types             # Configuration types for Gemini API calls
 
 
+# ==========================================
+# 1. PYDANTIC DATA SCHEMAS (STRUCTURED OUTPUT)
+# ==========================================
 class BulletCalibration(BaseModel):
+    """Represents a single before-and-after resume bullet improvement."""
     section_source: str = Field(
         description="Either 'Experience' or 'Projects' indicating where this bullet came from."
     )
@@ -13,7 +17,7 @@ class BulletCalibration(BaseModel):
         description="Exact original bullet text from Experience or Projects (without leading bullet symbol)."
     )
     rewritten_bullet: str = Field(
-        description="Upgraded bullet incorporating exact JD keywords."
+        description="Upgraded bullet using Google's XYZ formula (Accomplished X as measured by Y, by doing Z) incorporating exact JD keywords."
     )
     added_keywords: list[str] = Field(
         description="Exact JD keywords added in this bullet."
@@ -21,26 +25,58 @@ class BulletCalibration(BaseModel):
 
 
 class FullResumeCalibration(BaseModel):
-    all_jd_keywords: list[str] = Field(description="12 to 18 critical hard skills, tools, and domain keywords extracted from the JD.")
-    initial_matched_keywords: list[str] = Field(description="Keywords from all_jd_keywords already in the original resume.")
-    missing_keywords: list[str] = Field(description="Keywords from all_jd_keywords missing in the original resume.")
+    target_role: str = Field(
+        default="Role",
+        description="Target job title extracted from the JD (e.g. 'Data Scientist' or 'ML Engineer'). Use 'Role' if not mentioned."
+    )
+    target_company: str = Field(
+        default="Company",
+        description="Hiring company name extracted from the JD (e.g. 'Google' or 'Stripe'). Use 'Company' if not mentioned."
+    )
+
+    all_jd_keywords: list[str] = Field(
+        description="12 to 18 critical hard skills, tools, and domain keywords extracted from the JD."
+    )
+    initial_matched_keywords: list[str] = Field(
+        description="Keywords from all_jd_keywords already in the original resume."
+    )
+    missing_keywords: list[str] = Field(
+        description="Keywords from all_jd_keywords missing in the original resume."
+    )
     tailored_summary: str = Field(
-        description="A rewritten 3 to 4 line Professional Summary tailored to the Target JD and selected tone, weaving in top JD keywords without fabricating experience."
+        description="A natural, human-sounding 3 to 4 line Professional Summary tailored to the Target JD and selected tone, weaving in top JD keywords without fabricating experience."
     )
     bullet_calibrations: list[BulletCalibration] = Field(
-        description="5 to 7 high-impact bullet upgrades drawn from PROFESSIONAL EXPERIENCE and PROJECTS (if present)."
+        description="5 to 7 high-impact XYZ-formatted bullet upgrades drawn from PROFESSIONAL EXPERIENCE and PROJECTS (if present)."
     )
-    recruiter_pitch: str = Field(description="Short 3-sentence outreach message to a hiring manager.")
-    honesty_verification: str = Field(description="Audit confirming zero fabricated roles, companies, certifications, or unverified metrics.")
+    cover_letter: str = Field(
+        description="A tailored, natural-sounding 3-paragraph cover letter body (220-270 words) highlighting 2-3 XYZ achievements (Accomplished X as measured by Y, by doing Z) aligned to the Target JD, without greeting or sign-off."
+    )
+    recruiter_pitch: str = Field(
+        description="Short 3-sentence outreach message to a hiring manager."
+    )
+    honesty_verification: str = Field(
+        description="Audit confirming zero fabricated roles, companies, certifications, or unverified metrics."
+    )
+    
 
 
+
+# ==========================================
+# 2. DETERMINISTIC ATS KEYWORD SCORER
+# ==========================================
 def normalize_text(text: str) -> str:
+    """Normalizes hyphens, punctuation, and simple plurals for accurate ATS matching."""
     cleaned = re.sub(r"[-_/]", " ", text.lower())
     cleaned = re.sub(r"[^\w\s]", "", cleaned)
     return " ".join(cleaned.split())
 
 
 def compute_keyword_match_score(resume_text: str, all_keywords: list[str]) -> tuple[int, int]:
+    """
+    Calculates what percentage of the extracted JD keywords appear in the resume.
+    Handles hyphen/space variations and singular/plural forms cleanly.
+    """
     if not resume_text or not all_keywords:
         return 0, 0
 
@@ -57,11 +93,14 @@ def compute_keyword_match_score(resume_text: str, all_keywords: list[str]) -> tu
     return min(100, score), matched
 
 
+# ==========================================
+# 3. GEMINI CALIBRATION & COVER LETTER ENGINE
+# ==========================================
 def run_calibration(
     client: genai.Client, resume_text: str, jd_text: str, tone: str
 ) -> FullResumeCalibration:
     prompt = (
-        f"You are a precision ATS Resume Calibration Engine.\n"
+        f"You are a precision ATS Resume & Cover Letter Calibration Engine.\n"
         f"Analyze the Candidate Resume against the Target Job Description using a {tone} tone.\n\n"
         "TONE GUIDE:\n"
         "- Impact: Emphasize measurable outcomes, growth metrics, and business value.\n"
@@ -69,23 +108,28 @@ def run_calibration(
         "- Executive: Emphasize leadership, cross-functional strategy, and ownership.\n\n"
         "CRITICAL INSTRUCTIONS:\n"
         "1. Extract 12 to 15 core skills, tools, and domain keywords from the Target Job Description into all_jd_keywords.\n"
-        "2. Write a punchy 3-4 sentence tailored_summary aligned to the Target JD and tone.\n"
-        "3. Provide 5 to 7 bullet improvements in bullet_calibrations:\n"
+        "2. Write a direct, human-sounding 3-4 line tailored_summary aligned to the Target JD and tone.\n"
+        "3. Provide 5 to 7 bullet improvements in bullet_calibrations using Google's XYZ Formula (Accomplished [X] as measured by [Y], by doing [Z]):\n"
         "   - Draw primarily from PROFESSIONAL EXPERIENCE.\n"
-        "   - If a PROJECTS section exists, include 1 to 2 minor keyword/impact refinements for project bullets as well.\n"
+        "   - If a PROJECTS section exists, include 1 to 2 minor keyword/XYZ refinements for project bullets as well.\n"
         "   - DO NOT touch, modify, or generate bullets for CERTIFICATIONS, EDUCATION, or TECHNICAL SKILLS.\n"
         "   - Copy the exact original bullet text (without leading '•') into original_bullet.\n"
         "4. 100% KEYWORD COVERAGE RULE: Ensure EVERY SINGLE keyword listed in all_jd_keywords is either already present in the resume OR naturally woven into tailored_summary and rewritten_bullet so accepting all edits achieves a 100% keyword match!\n"
-        "5. STRICT HONESTY RULE: Never invent fake job titles, fake companies, fake certifications, or unverified metrics.\n\n"
+        "5. COVER LETTER RULE (XYZ FORMAT): Write a crisp, natural, human-sounding 3-paragraph cover letter in `cover_letter` (separate paragraphs with a blank line; do NOT include 'Dear Hiring Manager' or 'Sincerely' as the document builder adds them automatically):\n"
+        "   - Paragraph 1: State interest in the target role and connect the candidate's core background and education directly to the company's needs.\n"
+        "   - Paragraph 2: Showcase 2 to 3 concrete achievements from the resume written in clear XYZ style (Accomplished X, measured by Y, by doing Z) incorporating top JD keywords.\n"
+        "   - Paragraph 3: Close concisely with enthusiasm to discuss how these results translate to the team.\n"
+        "6. STRICT HONESTY RULE: Never invent fake job titles, fake companies, fake certifications, or unverified metrics.\n\n"
+        "7. FILENAME METADATA: Extract the target job title into `target_role` and hiring company name into `target_company` from the Target Job Description (if missing, default to 'Role' and 'Company').\n\n"
         f"CANDIDATE RESUME:\n{resume_text}\n\n"
         f"TARGET JOB DESCRIPTION:\n{jd_text}"
     )
     errors = []
     for model_name in [
-    "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-3.8-flash",
-]:
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.8-flash",
+    ]:
         try:
             response = client.models.generate_content(
                 model=model_name,

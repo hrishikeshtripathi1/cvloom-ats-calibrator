@@ -1,6 +1,6 @@
 import difflib                                   # Compares text similarity to locate bullets in place
-import re                                        # Finds URLs and email addresses inside text lines
-from io import BytesIO                           # Stores the generated Word file in RAM for downloading
+import re                                        # Finds Markdown links, URLs, and email addresses
+from io import BytesIO                           # Stores generated Word files in RAM for downloading
 from docx import Document                        # Creates Microsoft Word (.docx) files
 from docx.shared import Pt, Inches               # Controls font sizes and page margins
 from docx.enum.text import WD_TAB_ALIGNMENT      # Aligns dates and locations cleanly to the right margin
@@ -8,21 +8,16 @@ from docx.oxml import OxmlElement                # Creates low-level Word XML ta
 from docx.oxml.ns import qn                      # Formats XML namespaces required by Microsoft Word
 from parser import split_left_right, is_section_heading
 
-# Regex pattern that detects web URLs (https://, www., linkedin.com, github.com) and email addresses
+# Matches Markdown links [Label](URL), raw URLs, or email addresses
 URL_OR_EMAIL_RE = re.compile(
     r"(\[[^\]]+\]\([^)]+\)|(?:https?://|www\.)\S+|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})"
 )
-
 
 
 # ==========================================
 # 1. SUMMARY REPLACEMENT ENGINE
 # ==========================================
 def replace_summary_in_resume(resume_text: str, new_summary: str) -> str:
-    """
-    Finds the summary section regardless of capitalization (PROFESSIONAL SUMMARY, Summary, etc.)
-    and swaps its text with the AI-tailored summary.
-    """
     lines = resume_text.splitlines()
     summary_headers = {
         "PROFESSIONAL SUMMARY",
@@ -32,25 +27,21 @@ def replace_summary_in_resume(resume_text: str, new_summary: str) -> str:
         "OBJECTIVE",
     }
 
-    # Step 1: Scan top-to-bottom to locate the summary heading
     start_idx = None
     for i, line in enumerate(lines):
         if line.strip().rstrip(":").upper() in summary_headers:
             start_idx = i
             break
 
-    # Step 2: If found, locate where the NEXT section starts so we only replace the summary body
     if start_idx is not None:
         end_idx = len(lines)
         for j in range(start_idx + 1, len(lines)):
             if is_section_heading(lines[j]):
                 end_idx = j
                 break
-        # Replace everything between the summary heading and the next section heading
         lines[start_idx + 1 : end_idx] = [new_summary.strip(), ""]
         return "\n".join(lines)
 
-    # Step 3: Fallback — if the original resume had no summary, insert one below the contact header
     insert_pos = min(2, len(lines))
     lines[insert_pos:insert_pos] = ["", "PROFESSIONAL SUMMARY", new_summary.strip(), ""]
     return "\n".join(lines)
@@ -60,11 +51,6 @@ def replace_summary_in_resume(resume_text: str, new_summary: str) -> str:
 # 2. IN-PLACE BULLET REPLACEMENT ENGINE
 # ==========================================
 def smart_replace_in_resume(resume_text: str, target_bullet: str, replacement_bullet: str) -> str:
-    """
-    Finds the closest matching bullet inside Experience or Projects using fuzzy matching
-    and replaces it in its exact original position.
-    """
-    # Strip leading bullet symbols and extra spaces for clean comparison
     clean_target = " ".join(target_bullet.lstrip("•-* ").split())
     clean_replacement = " ".join(replacement_bullet.lstrip("•-* ").split())
 
@@ -72,7 +58,6 @@ def smart_replace_in_resume(resume_text: str, target_bullet: str, replacement_bu
     best_ratio = 0.0
     best_idx = None
 
-    # Compare target_bullet against every non-heading line in the resume
     for i, line in enumerate(lines):
         stripped = line.strip()
         if not stripped or is_section_heading(stripped):
@@ -85,7 +70,6 @@ def smart_replace_in_resume(resume_text: str, target_bullet: str, replacement_bu
             best_ratio = ratio
             best_idx = i
 
-    # Swap the line in place if similarity is at least 65%
     if best_idx is not None and best_ratio >= 0.65:
         lines[best_idx] = f"• {clean_replacement}"
         return "\n".join(lines)
@@ -97,36 +81,29 @@ def smart_replace_in_resume(resume_text: str, target_bullet: str, replacement_bu
 # 3. WORD XML HELPERS (BORDERS & HYPERLINKS)
 # ==========================================
 def add_bottom_border(paragraph):
-    """Draws a thin horizontal divider line underneath section headings."""
+    """Draws a thin horizontal divider line underneath headers."""
     pPr = paragraph._p.get_or_add_pPr()
     pBdr = OxmlElement("w:pBdr")
     bottom = OxmlElement("w:bottom")
-    bottom.set(qn("w:val"), "single")   # Solid single line
-    bottom.set(qn("w:sz"), "6")          # Line thickness
-    bottom.set(qn("w:space"), "1")       # Space between heading text and line
-    bottom.set(qn("w:color"), "1E293B")  # Dark slate color
+    bottom.set(qn("w:val"), "single")
+    bottom.set(qn("w:sz"), "6")
+    bottom.set(qn("w:space"), "1")
+    bottom.set(qn("w:color"), "1E293B")
     pBdr.append(bottom)
     pPr.append(pBdr)
 
 
 def add_hyperlink(paragraph, url: str, display_text: str, bold: bool = False):
-    """
-    Injects a native <w:hyperlink> XML element into a Word paragraph so links
-    are genuinely clickable in Microsoft Word, Google Docs, and ATS parsers.
-    """
-    # Register the external URL inside the Word document's relationship table
+    """Injects a clickable, ATS-safe hyperlink into a Word paragraph."""
     part = paragraph.part
     r_id = part.relate_to(
         url,
         "http://openxmlformats.org",
         is_external=True,
     )
-
-    # Create the <w:hyperlink r:id="..."> wrapper tag
     hyperlink = OxmlElement("w:hyperlink")
     hyperlink.set(qn("r:id"), r_id)
 
-    # Create the styled text run inside the hyperlink (blue color + underline)
     new_run = OxmlElement("w:r")
     rPr = OxmlElement("w:rPr")
 
@@ -135,39 +112,41 @@ def add_hyperlink(paragraph, url: str, display_text: str, bold: bool = False):
         rPr.append(b)
 
     color = OxmlElement("w:color")
-    color.set(qn("w:val"), "1D4ED8")     # Executive blue link color
+    color.set(qn("w:val"), "1D4ED8")
     u = OxmlElement("w:u")
-    u.set(qn("w:val"), "single")         # Single underline
+    u.set(qn("w:val"), "single")
     rPr.append(color)
     rPr.append(u)
     new_run.append(rPr)
 
-    # Set the visible text of the link and attach it to the paragraph
     text_elem = OxmlElement("w:t")
     text_elem.text = display_text
     new_run.append(text_elem)
     hyperlink.append(new_run)
     paragraph._p.append(hyperlink)
 
+
 def add_text_with_links(paragraph, text: str, bold: bool = False, italic: bool = False):
+    """Renders [Label](URL) as clean clickable labels, plus raw URLs/emails."""
     parts = URL_OR_EMAIL_RE.split(text)
     for part in parts:
         if not part:
             continue
 
-        # If it is a [Label](URL) link, show ONLY 'Label' and link it to 'URL'
         md_match = re.fullmatch(r"\[([^\]]+)\]\(([^)]+)\)", part)
         if md_match:
             label, raw_url = md_match.group(1).strip(), md_match.group(2).strip()
             href = raw_url if raw_url.startswith(("http://", "https://", "mailto:")) else f"https://{raw_url}"
             add_hyperlink(paragraph, href, label, bold=bold)
 
-        # Fallback for plain email addresses or raw URLs
         elif URL_OR_EMAIL_RE.fullmatch(part):
             clean_part = part.rstrip(".,;)")
-            href = f"mailto:{clean_part}" if "@" in clean_part and not clean_part.startswith("http") else (
-                clean_part if clean_part.startswith("http") else f"https://{clean_part}"
-            )
+            if "@" in clean_part and not clean_part.startswith("http"):
+                href = f"mailto:{clean_part}"
+            elif clean_part.startswith("http"):
+                href = clean_part
+            else:
+                href = f"https://{clean_part}"
             add_hyperlink(paragraph, href, clean_part, bold=bold)
 
         else:
@@ -177,27 +156,22 @@ def add_text_with_links(paragraph, text: str, bold: bool = False, italic: bool =
 
 
 # ==========================================
-# 4. MAIN .DOCX RESUME GENERATOR
+# 4. ATS RESUME .DOCX GENERATOR
 # ==========================================
 def build_ats_docx(resume_text: str) -> bytes:
-    """
-    Converts the structured plain-text resume into a polished, ATS-friendly .docx file.
-    """
+    """Converts the calibrated resume text into an ATS-friendly .docx file."""
     doc = Document()
 
-    # Configure compact executive page margins (0.45 in top/bottom, 0.5 in left/right)
     for section in doc.sections:
         section.top_margin = Inches(0.45)
         section.bottom_margin = Inches(0.45)
         section.left_margin = Inches(0.5)
         section.right_margin = Inches(0.5)
 
-    # Set default font to Calibri 10pt
     style = doc.styles["Normal"]
     style.font.name = "Calibri"
     style.font.size = Pt(10)
 
-    # Clean whitespace on every non-empty line
     lines = [
         " ".join(l.replace("\t", " ").split())
         for l in resume_text.splitlines()
@@ -210,21 +184,18 @@ def build_ats_docx(resume_text: str) -> bytes:
         p.paragraph_format.space_before = Pt(0)
         p.paragraph_format.space_after = Pt(1.5)
         p.paragraph_format.line_spacing = 1.05
-        # Right-aligned tab stop at 7.5 inches pushes dates & locations flush-right
         p.paragraph_format.tab_stops.add_tab_stop(Inches(7.5), WD_TAB_ALIGNMENT.RIGHT)
 
         if idx == 0:
-            # Line 0: Candidate Full Name (15pt Bold)
             run = p.add_run(line)
             run.bold = True
             run.font.size = Pt(15)
             prev_was_company_row = False
 
         elif is_section_heading(line):
-            # Section Headings (e.g., PROFESSIONAL EXPERIENCE, PROJECTS, CERTIFICATIONS)
             p.paragraph_format.space_before = Pt(6)
             p.paragraph_format.space_after = Pt(2)
-            p.paragraph_format.keep_with_next = True  # Prevents orphan headings at page bottom
+            p.paragraph_format.keep_with_next = True
             run = p.add_run(line.upper())
             run.bold = True
             run.font.size = Pt(10.5)
@@ -232,18 +203,15 @@ def build_ats_docx(resume_text: str) -> bytes:
             prev_was_company_row = False
 
         elif line.startswith(("•", "-", "*")):
-            # Bullet Points: hanging indent so wrapped lines align neatly under the text
             p.paragraph_format.left_indent = Inches(0.18)
             p.paragraph_format.first_line_indent = Inches(-0.12)
             add_text_with_links(p, f"• {line.lstrip('•-* ').strip()}")
             prev_was_company_row = False
 
         else:
-            # Non-bullet lines: check if they split into Left + Right columns
             left_txt, right_txt = split_left_right(line)
 
             if " || " in line or line.endswith(" ||"):
-                # Sub-header Row 2 (Italic Role/Degree/Tech Stack on left + Location/GPA on right)
                 add_text_with_links(p, left_txt, italic=True)
                 if right_txt:
                     p.add_run("\t")
@@ -251,7 +219,6 @@ def build_ats_docx(resume_text: str) -> bytes:
                 prev_was_company_row = False
 
             elif right_txt and left_txt.endswith(":"):
-                # Technical Skills Row (Bold category on left + aligned skills list at 2.1 inches)
                 p.paragraph_format.tab_stops.clear_all()
                 p.paragraph_format.tab_stops.add_tab_stop(Inches(2.1), WD_TAB_ALIGNMENT.LEFT)
                 r1 = p.add_run(left_txt)
@@ -261,7 +228,6 @@ def build_ats_docx(resume_text: str) -> bytes:
                 prev_was_company_row = False
 
             elif right_txt:
-                # Header Row 1 (Bold Company/Project/University on left + Date Range flush-right)
                 p.paragraph_format.space_before = Pt(4)
                 p.paragraph_format.keep_with_next = True
                 add_text_with_links(p, left_txt, bold=True)
@@ -269,17 +235,121 @@ def build_ats_docx(resume_text: str) -> bytes:
                 prev_was_company_row = True
 
             elif prev_was_company_row:
-                # Unsplit Row 2 (e.g., Role title when no location was provided)
                 add_text_with_links(p, line, italic=True)
                 prev_was_company_row = False
 
             else:
-                # Contact line, Summary paragraph, or undated Project title (e.g., "CashFlow Copilot | GitHub")
                 is_project_title = "|" in line and idx > 1
                 add_text_with_links(p, line, bold=is_project_title)
                 prev_was_company_row = False
 
-    # Save the Word file to an in-memory byte stream and return it for Streamlit download
+    buffer = BytesIO()
+    doc.save(buffer)
+    buffer.seek(0)
+    return buffer.getvalue()
+
+
+# ==========================================
+# 5. MATCHING ATS COVER LETTER .DOCX GENERATOR
+# ==========================================
+def build_cover_letter_docx(resume_text: str, cover_letter_body: str, recipient_name: str = "") -> bytes:
+    """
+    Builds an ATS-safe executive .docx cover letter matching the exact header,
+    font (Calibri), and single-column structure of the candidate's resume.
+    """
+    doc = Document()
+
+    for section in doc.sections:
+        section.top_margin = Inches(0.6)
+        section.bottom_margin = Inches(0.6)
+        section.left_margin = Inches(0.65)
+        section.right_margin = Inches(0.65)
+
+    style = doc.styles["Normal"]
+    style.font.name = "Calibri"
+    style.font.size = Pt(10.5)
+
+    # Extract candidate name and contact line from the top of the resume
+    lines = [l.strip() for l in resume_text.splitlines() if l.strip()]
+    candidate_name = lines[0] if len(lines) > 0 else ""
+    contact_line = lines[1] if len(lines) > 1 else ""
+
+    if candidate_name:
+        p_name = doc.add_paragraph()
+        p_name.paragraph_format.space_before = Pt(0)
+        p_name.paragraph_format.space_after = Pt(2)
+        r_name = p_name.add_run(candidate_name)
+        r_name.bold = True
+        r_name.font.size = Pt(15)
+
+    if contact_line:
+        p_contact = doc.add_paragraph()
+        p_contact.paragraph_format.space_before = Pt(0)
+        p_contact.paragraph_format.space_after = Pt(10)
+        add_text_with_links(p_contact, contact_line)
+        add_bottom_border(p_contact)
+
+    # Salutation
+    salutation = f"Dear {recipient_name.strip()}," if recipient_name.strip() else "Dear Hiring Manager,"
+    p_greet = doc.add_paragraph(salutation)
+    p_greet.paragraph_format.space_before = Pt(6)
+    p_greet.paragraph_format.space_after = Pt(8)
+
+    # Cover letter body paragraphs (strip any accidental greeting/sign-off duplicates)
+    raw_paras = [p.strip() for p in cover_letter_body.strip().split("\n\n") if p.strip()]
+    for para in raw_paras:
+        lower_p = para.lower()
+        if lower_p.startswith("dear ") or lower_p.startswith("sincerely"):
+            continue
+        clean_p = " ".join(para.split())
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(8)
+        p.paragraph_format.line_spacing = 1.15
+        add_text_with_links(p, clean_p)
+
+    # Sign-off and return bytes (this is the missing part!)
+    p_sign = doc.add_paragraph()
+    p_sign.paragraph_format.space_before = Pt(6)
+    p_sign.paragraph_format.space_after = Pt(0)
+    p_sign.paragraph_format.line_spacing = 1.15
+    p_sign.add_run("Sincerely,\n")
+    r_sig = p_sign.add_run(candidate_name)
+    r_sig.bold = True
+
+    buffer = BytesIO()
+    doc.save(buffer)
+    buffer.seek(0)
+    return buffer.getvalue()
+
+def build_safe_filename(resume_text: str, role: str, company: str, doc_type: str) -> str:
+    """
+    Dynamically builds a clean, generalized filename from the uploaded resume's
+    candidate name, target role, and target company (e.g., 'Jane_Doe_Data_Scientist_Acme_Resume.docx').
+    """
+    # Dynamically grab the candidate's full name from the first non-empty line of the uploaded resume
+    lines = [l.strip() for l in resume_text.splitlines() if l.strip()]
+    raw_name = lines[0] if lines else "Candidate"
+
+    def _clean(part: str, fallback: str) -> str:
+        # Replace spaces and special characters with underscores so the filename is OS-safe
+        cleaned = re.sub(r"[^A-Za-z0-9]+", "_", part.strip()).strip("_")
+        return cleaned if cleaned else fallback
+
+    user_part = _clean(raw_name, "Candidate")
+    role_part = _clean(role, "Role")
+    comp_part = _clean(company, "Company")
+    return f"{user_part}_{role_part}_{comp_part}_{doc_type}.docx"
+
+
+    # Sign-off
+    p_sign = doc.add_paragraph()
+    p_sign.paragraph_format.space_before = Pt(6)
+    p_sign.paragraph_format.space_after = Pt(0)
+    p_sign.paragraph_format.line_spacing = 1.15
+    p_sign.add_run("Sincerely,\n")
+    r_sig = p_sign.add_run(candidate_name)
+    r_sig.bold = True
     buffer = BytesIO()
     doc.save(buffer)
     buffer.seek(0)

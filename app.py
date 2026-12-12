@@ -108,7 +108,7 @@ left_col, right_col = st.columns([1, 1.5], gap="large")
 with left_col:
     with st.container(border=True):
         st.markdown("#### 📄 Employee Resume & Target Job Description")
-        uploaded_resume = st.file_uploader("Upload Resume (PDF)", type=["pdf"], label_visibility="collapsed")
+        uploaded_resume = st.file_uploader("Upload Resume (PDF) Only", type=["pdf"], label_visibility="collapsed")
         job_description = st.text_area(
             "Target Job Description",
             height=175,

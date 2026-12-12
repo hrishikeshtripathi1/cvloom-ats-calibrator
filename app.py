@@ -406,7 +406,7 @@ with right_col:
                     if edited_cl != st.session_state.live_cover_letter:
                         st.session_state.live_cover_letter = edited_cl
                         st.rerun()
-                                cl_docx_bytes = build_cover_letter_docx(
+                cl_docx_bytes = build_cover_letter_docx(
                     st.session_state.live_resume_text,
                     st.session_state.live_cover_letter,
                     recipient_name=recipient_input,

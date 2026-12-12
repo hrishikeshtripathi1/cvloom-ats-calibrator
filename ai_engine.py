@@ -44,8 +44,9 @@ class FullResumeCalibration(BaseModel):
         description="Keywords from all_jd_keywords missing in the original resume."
     )
     tailored_summary: str = Field(
-        description="A natural, human-sounding 3 to 4 line Professional Summary tailored to the Target JD and selected tone, weaving in top JD keywords without fabricating experience."
+        description="A crisp, natural 3-line Professional Summary starting directly with the candidate's target role/title and years of experience or degree—strictly banning AI clichés like 'Result-driven', 'Proven track record', 'Dynamic', 'Passionate', 'Seasoned', or 'Demonstrated success'."
     )
+
     bullet_calibrations: list[BulletCalibration] = Field(
         description="5 to 7 high-impact XYZ-formatted bullet upgrades drawn from PROFESSIONAL EXPERIENCE and PROJECTS (if present)."
     )
@@ -108,7 +109,9 @@ def run_calibration(
         "- Executive: Emphasize leadership, cross-functional strategy, and ownership.\n\n"
         "CRITICAL INSTRUCTIONS:\n"
         "1. Extract 12 to 15 core skills, tools, and domain keywords from the Target Job Description into all_jd_keywords.\n"
-        "2. Write a direct, human-sounding 3-4 line tailored_summary aligned to the Target JD and tone.\n"
+        "2. HUMAN-SOUNDING SUMMARY RULE: Write a direct, authentic 3-line tailored_summary aligned to the Target JD and tone.\n"
+        "   - Start directly with the candidate's concrete role identity (e.g., 'Data Scientist with a Postgraduate Degree in AI & ML and experience across data and business analysis...').\n"
+        "   - STRICTLY FORBIDDEN WORDS: Never start with or use clichés like 'Result-driven', 'Results-oriented', 'Proven track record', 'Demonstrated success', 'Dynamic', 'Passionate', 'Seasoned', 'Spearheaded', 'Leveraged', or 'Synergy'. Use plain, concrete verbs instead (built, analyzed, automated, reduced, audited, modeled).\n"
         "3. Provide 5 to 7 bullet improvements in bullet_calibrations using Google's XYZ Formula (Accomplished [X] as measured by [Y], by doing [Z]):\n"
         "   - Draw primarily from PROFESSIONAL EXPERIENCE.\n"
         "   - If a PROJECTS section exists, include 1 to 2 minor keyword/XYZ refinements for project bullets as well.\n"

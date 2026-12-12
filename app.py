@@ -112,7 +112,7 @@ with left_col:
         job_description = st.text_area(
             "Target Job Description",
             height=175,
-            placeholder="Paste target job description here (requirements, tools, responsibilities)...",
+            placeholder="Paste job description here (requirements, tools, responsibilities)...",
             label_visibility="collapsed",
         )
         st.markdown("**Calibration Tone**")

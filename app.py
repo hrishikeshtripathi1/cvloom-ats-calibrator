@@ -90,7 +90,7 @@ fit_label = (
 
 st.markdown(
     f'<div class="top-bar">'
-    f'<div><div class="main-headline">Stop sending generic resumes. Match the role in 60 seconds.</div>'
+    f'<div><div class="main-headline">Stop sending generic resumes. Match the Job role in 60 seconds.</div>'
     f'<p class="sub-headline">Match your resume & cover letter to any job description automatically using XYZ impact bullets and ATS-safe formatting.</p></div>'
     f'<div class="score-card"><div class="score-ring">{current_score}%</div>'
     f'<div><div style="font-weight:700; font-size:1.05rem; color:#f8fafc;">JD Match Score</div>'

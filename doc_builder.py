@@ -316,7 +316,7 @@ def build_cover_letter_docx(resume_text: str, cover_letter_body: str, recipient_
 def build_safe_filename(resume_text: str, role: str, company: str, doc_type: str) -> str:
     """
     Dynamically builds a clean filename from the candidate's name, target role,
-    and target company (e.g., 'Jane_Doe_Data_Scientist_Acme_Resume.docx').
+    and target company (e.g., 'Jane Doe Data Scientist Acme Resume.docx').
     """
     lines = [l.strip() for l in resume_text.splitlines() if l.strip()]
     raw_name = lines[0] if lines else "Candidate"

@@ -92,7 +92,7 @@ fit_label = (
 
 st.markdown(
     f'<div class="top-bar">'
-    f'<div><div class="main-headline">Stop sending generic resumes. Match the role in 60 seconds.</div>'
+    f'<div><div class="main-headline">Stop sending generic resumes. Match the Job role in 60 seconds.</div>'
     f'<p class="sub-headline">Match your resume & cover letter to any job description automatically using XYZ impact bullets and ATS-safe formatting.</p></div>'
     f'<div class="score-card"><div class="score-ring">{current_score}%</div>'
     f'<div><div style="font-weight:700; font-size:1.05rem; color:#f8fafc;">JD Match Score</div>'
@@ -110,7 +110,7 @@ left_col, right_col = st.columns([1, 1.5], gap="large")
 with left_col:
     with st.container(border=True):
         st.markdown("#### 📄 Employee Resume & Target Job Description")
-        uploaded_resume = st.file_uploader("Upload Resume (PDF)", type=["pdf"], label_visibility="collapsed")
+        uploaded_resume = st.file_uploader("Upload Resume (PDF) Only", type=["pdf"], label_visibility="collapsed")
         job_description = st.text_area(
             "Target Job Description",
             height=175,

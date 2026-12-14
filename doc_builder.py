@@ -200,7 +200,6 @@ def build_ats_docx(resume_text: str) -> bytes:
 
         else:
             left_txt, right_txt = split_left_right(line)
-
             if " || " in line or line.endswith(" ||"):
                 add_text_with_links(p, left_txt, italic=True)
                 if right_txt:
@@ -468,6 +467,10 @@ def build_cover_letter_pdf(resume_text: str, cover_letter_body: str, recipient_n
 # 7. DYNAMIC SAFE FILENAME BUILDER
 # ==========================================
 def build_safe_filename(resume_text: str, role: str, company: str, doc_type: str) -> str:
+    """
+    Dynamically builds a clean filename from the candidate's name, target role,
+    and target company (e.g., 'Jane Doe Data Scientist Acme Resume.docx').
+    """
     lines = [l.strip() for l in resume_text.splitlines() if l.strip()]
     raw_name = lines[0] if lines else "Candidate"
 

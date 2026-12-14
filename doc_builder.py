@@ -170,68 +170,70 @@ def build_ats_docx(resume_text: str) -> bytes:
     prev_was_company_row = False
 
     for idx, line in enumerate(lines):
-        p = doc.add_paragraph()
-        p.paragraph_format.space_before = Pt(0)
-        p.paragraph_format.space_after = Pt(1.5)
-        p.paragraph_format.line_spacing = 1.05
-        p.paragraph_format.tab_stops.add_tab_stop(Inches(7.5), WD_TAB_ALIGNMENT.RIGHT)
+        pdf.set_x(12.7)  # Always reset horizontal cursor to left margin before each line
 
         if idx == 0:
-            run = p.add_run(line)
-            run.bold = True
-            run.font.size = Pt(15)
+            pdf.set_font("Helvetica", "B", 15)
+            pdf.cell(0, 7, _sanitize_pdf_text(line), new_x="LMARGIN", new_y="NEXT")
             prev_was_company_row = False
 
         elif is_section_heading(line):
-            p.paragraph_format.space_before = Pt(6)
-            p.paragraph_format.space_after = Pt(2)
-            p.paragraph_format.keep_with_next = True
-            run = p.add_run(line.upper())
-            run.bold = True
-            run.font.size = Pt(10.5)
-            add_bottom_border(p)
+            pdf.ln(2.5)
+            pdf.set_font("Helvetica", "B", 10.5)
+            pdf.cell(0, 5.5, _sanitize_pdf_text(line.upper()), new_x="LMARGIN", new_y="NEXT")
+            y = pdf.get_y()
+            pdf.set_draw_color(30, 41, 59)
+            pdf.line(12.7, y, 215.9 - 12.7, y)
+            pdf.ln(1.5)
             prev_was_company_row = False
 
         elif line.startswith(("•", "-", "*")):
-            p.paragraph_format.left_indent = Inches(0.18)
-            p.paragraph_format.first_line_indent = Inches(-0.12)
-            add_text_with_links(p, f"• {line.lstrip('•-* ').strip()}")
+            clean_b = f"- {line.lstrip('•-* ').strip()}"
+            pdf.set_x(16)
+            _write_line_with_links_pdf(pdf, clean_b, font_style="", font_size=9.5, line_h=4.6)
             prev_was_company_row = False
 
         else:
             left_txt, right_txt = split_left_right(line)
+
             if " || " in line or line.endswith(" ||"):
-                add_text_with_links(p, left_txt, italic=True)
+                pdf.set_font("Helvetica", "I", 9.5)
+                pdf.cell(0, 4.8, _sanitize_pdf_text(left_txt), align="L")
                 if right_txt:
-                    p.add_run("\t")
-                    add_text_with_links(p, right_txt, italic=True)
+                    pdf.set_x(12.7)
+                    pdf.cell(0, 4.8, _sanitize_pdf_text(right_txt), align="R")
+                pdf.ln(4.8)
                 prev_was_company_row = False
 
             elif right_txt and left_txt.endswith(":"):
-                p.paragraph_format.tab_stops.clear_all()
-                p.paragraph_format.tab_stops.add_tab_stop(Inches(2.1), WD_TAB_ALIGNMENT.LEFT)
-                r1 = p.add_run(left_txt)
-                r1.bold = True
-                p.add_run("\t")
-                add_text_with_links(p, right_txt)
+                # Safe inline write: prevents long skill headers from overlapping or running out of width
+                pdf.set_x(12.7)
+                pdf.set_font("Helvetica", "B", 9.5)
+                pdf.write(4.8, _sanitize_pdf_text(left_txt) + " ")
+                pdf.set_font("Helvetica", "", 9.5)
+                pdf.write(4.8, _sanitize_pdf_text(right_txt))
+                pdf.ln(4.8)
                 prev_was_company_row = False
 
             elif right_txt:
-                p.paragraph_format.space_before = Pt(4)
-                p.paragraph_format.keep_with_next = True
-                add_text_with_links(p, left_txt, bold=True)
-                p.add_run(f"\t{right_txt}")
+                pdf.ln(1.5)
+                pdf.set_font("Helvetica", "B", 10)
+                pdf.cell(0, 5, _sanitize_pdf_text(left_txt), align="L")
+                pdf.set_x(12.7)
+                pdf.set_font("Helvetica", "", 9.5)
+                pdf.cell(0, 5, _sanitize_pdf_text(right_txt), align="R")
+                pdf.ln(5)
                 prev_was_company_row = True
 
             elif prev_was_company_row:
-                add_text_with_links(p, line, italic=True)
+                pdf.set_font("Helvetica", "I", 9.5)
+                pdf.cell(0, 4.8, _sanitize_pdf_text(line), new_x="LMARGIN", new_y="NEXT")
                 prev_was_company_row = False
 
             else:
                 is_project_title = "|" in line and idx > 1
-                add_text_with_links(p, line, bold=is_project_title)
+                _write_line_with_links_pdf(pdf, line, font_style="B" if is_project_title else "", font_size=9.5, line_h=4.6)
                 prev_was_company_row = False
-
     buffer = BytesIO()
     doc.save(buffer)
     buffer.seek(0)
@@ -303,6 +305,7 @@ def build_cover_letter_docx(resume_text: str, cover_letter_body: str, recipient_
     return buffer.getvalue()
 
 # ==========================================
+# ==========================================
 # 6. PURE-PYTHON ATS PDF GENERATORS (RESUME & COVER LETTER)
 # ==========================================
 def _sanitize_pdf_text(text: str) -> str:
@@ -360,15 +363,20 @@ def build_ats_pdf(resume_text: str) -> bytes:
     prev_was_company_row = False
 
     for idx, line in enumerate(lines):
+        pdf.set_x(12.7)
+
         if idx == 0:
             pdf.set_font("Helvetica", "B", 15)
-            pdf.cell(0, 7, _sanitize_pdf_text(line), new_x="LMARGIN", new_y="NEXT")
+            pdf.write(7, _sanitize_pdf_text(line))
+            pdf.ln(7)
             prev_was_company_row = False
 
         elif is_section_heading(line):
             pdf.ln(2.5)
+            pdf.set_x(12.7)
             pdf.set_font("Helvetica", "B", 10.5)
-            pdf.cell(0, 5.5, _sanitize_pdf_text(line.upper()), new_x="LMARGIN", new_y="NEXT")
+            pdf.write(5.5, _sanitize_pdf_text(line.upper()))
+            pdf.ln(5.5)
             y = pdf.get_y()
             pdf.set_draw_color(30, 41, 59)
             pdf.line(12.7, y, 215.9 - 12.7, y)
@@ -395,13 +403,15 @@ def build_ats_pdf(resume_text: str) -> bytes:
 
             elif right_txt and left_txt.endswith(":"):
                 pdf.set_font("Helvetica", "B", 9.5)
-                pdf.cell(48, 4.8, _sanitize_pdf_text(left_txt))
+                pdf.write(4.8, _sanitize_pdf_text(left_txt) + " ")
                 pdf.set_font("Helvetica", "", 9.5)
-                pdf.multi_cell(0, 4.8, _sanitize_pdf_text(right_txt))
+                pdf.write(4.8, _sanitize_pdf_text(right_txt))
+                pdf.ln(4.8)
                 prev_was_company_row = False
 
             elif right_txt:
                 pdf.ln(1.5)
+                pdf.set_x(12.7)
                 pdf.set_font("Helvetica", "B", 10)
                 pdf.cell(0, 5, _sanitize_pdf_text(left_txt), align="L")
                 pdf.set_x(12.7)
@@ -412,7 +422,8 @@ def build_ats_pdf(resume_text: str) -> bytes:
 
             elif prev_was_company_row:
                 pdf.set_font("Helvetica", "I", 9.5)
-                pdf.cell(0, 4.8, _sanitize_pdf_text(line), new_x="LMARGIN", new_y="NEXT")
+                pdf.write(4.8, _sanitize_pdf_text(line))
+                pdf.ln(4.8)
                 prev_was_company_row = False
 
             else:
@@ -434,10 +445,13 @@ def build_cover_letter_pdf(resume_text: str, cover_letter_body: str, recipient_n
     contact_line = lines[1] if len(lines) > 1 else ""
 
     if candidate_name:
+        pdf.set_x(16.5)
         pdf.set_font("Helvetica", "B", 15)
-        pdf.cell(0, 7, _sanitize_pdf_text(candidate_name), new_x="LMARGIN", new_y="NEXT")
+        pdf.write(7, _sanitize_pdf_text(candidate_name))
+        pdf.ln(7)
 
     if contact_line:
+        pdf.set_x(16.5)
         _write_line_with_links_pdf(pdf, contact_line, font_style="", font_size=9.5, line_h=5)
         y = pdf.get_y() + 1
         pdf.set_draw_color(30, 41, 59)
@@ -445,40 +459,27 @@ def build_cover_letter_pdf(resume_text: str, cover_letter_body: str, recipient_n
         pdf.ln(6)
 
     salutation = f"Dear {recipient_name.strip()}," if recipient_name.strip() else "Dear Hiring Manager,"
+    pdf.set_x(16.5)
     pdf.set_font("Helvetica", "", 10.5)
-    pdf.cell(0, 6, _sanitize_pdf_text(salutation), new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(3)
+    pdf.write(6, _sanitize_pdf_text(salutation))
+    pdf.ln(9)
 
     for para in cover_letter_body.strip().split("\n\n"):
         clean_p = " ".join(para.split())
         if not clean_p or clean_p.lower().startswith(("dear ", "sincerely")):
             continue
-        pdf.multi_cell(0, 5.5, _sanitize_pdf_text(clean_p))
-        pdf.ln(3.5)
+        pdf.set_x(16.5)
+        pdf.write(5.5, _sanitize_pdf_text(clean_p))
+        pdf.ln(9)
 
     pdf.ln(2)
-    pdf.cell(0, 5.5, "Sincerely,", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_x(16.5)
+    pdf.write(5.5, "Sincerely,")
+    pdf.ln(5.5)
+    pdf.set_x(16.5)
     pdf.set_font("Helvetica", "B", 10.5)
-    pdf.cell(0, 5.5, _sanitize_pdf_text(candidate_name), new_x="LMARGIN", new_y="NEXT")
+    pdf.write(5.5, _sanitize_pdf_text(candidate_name))
+    pdf.ln(5.5)
 
     return bytes(pdf.output())
 
-# ==========================================
-# 7. DYNAMIC SAFE FILENAME BUILDER
-# ==========================================
-def build_safe_filename(resume_text: str, role: str, company: str, doc_type: str) -> str:
-    """
-    Dynamically builds a clean filename from the candidate's name, target role,
-    and target company (e.g., 'Jane Doe Data Scientist Acme Resume.docx').
-    """
-    lines = [l.strip() for l in resume_text.splitlines() if l.strip()]
-    raw_name = lines[0] if lines else "Candidate"
-
-    def _clean(part: str, fallback: str) -> str:
-        cleaned = re.sub(r"[^A-Za-z0-9]+", "_", part.strip()).strip("_")
-        return cleaned if cleaned else fallback
-
-    user_part = _clean(raw_name, "Candidate")
-    role_part = _clean(role, "Role")
-    comp_part = _clean(company, "Company")
-    return f"{user_part}_{role_part}_{comp_part}_{doc_type}.docx"

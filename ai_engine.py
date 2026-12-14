@@ -1,9 +1,8 @@
 import re                                  # Used for exact word-boundary keyword matching
-import time                                # Used to pause 1 second between model retries
+import time                                # Pauses briefly between retries during 503/429 spikes
 from pydantic import BaseModel, Field      # Enforces strict JSON structure from the LLM
 from google import genai                   # Official Google Gemini SDK
 from google.genai import types             # Configuration types for Gemini API calls
-
 
 # ==========================================
 # 1. PYDANTIC DATA SCHEMAS (STRUCTURED OUTPUT)
@@ -23,7 +22,6 @@ class BulletCalibration(BaseModel):
         description="Exact JD keywords added in this bullet."
     )
 
-
 class FullResumeCalibration(BaseModel):
     target_role: str = Field(
         default="Role",
@@ -33,7 +31,6 @@ class FullResumeCalibration(BaseModel):
         default="Company",
         description="Hiring company name extracted from the JD (e.g. 'Google' or 'Stripe'). Use 'Company' if not mentioned."
     )
-
     all_jd_keywords: list[str] = Field(
         description="12 to 18 critical hard skills, tools, and domain keywords extracted from the JD."
     )
@@ -46,12 +43,11 @@ class FullResumeCalibration(BaseModel):
     tailored_summary: str = Field(
         description="A crisp, natural 3-line Professional Summary starting directly with the candidate's target role/title and years of experience or degree—strictly banning AI clichés like 'Result-driven', 'Proven track record', 'Dynamic', 'Passionate', 'Seasoned', or 'Demonstrated success'."
     )
-
     bullet_calibrations: list[BulletCalibration] = Field(
         description="5 to 7 high-impact XYZ-formatted bullet upgrades drawn from PROFESSIONAL EXPERIENCE and PROJECTS (if present)."
     )
     cover_letter: str = Field(
-        description="A tailored, natural-sounding 3-paragraph cover letter body (220-270 words) highlighting 2-3 XYZ achievements (Accomplished X as measured by Y, by doing Z) aligned to the Target JD, without greeting or sign-off."
+        description="A tailored, natural-sounding 3-paragraph cover letter body (220-270 words) highlighting 2-3 XYZ achievements (Accomplished X as measured by Y, by doing Z) aligned to the Target JD, without greeting, sign-off, or AI clichés."
     )
     recruiter_pitch: str = Field(
         description="Short 3-sentence outreach message to a hiring manager."
@@ -59,9 +55,6 @@ class FullResumeCalibration(BaseModel):
     honesty_verification: str = Field(
         description="Audit confirming zero fabricated roles, companies, certifications, or unverified metrics."
     )
-    
-
-
 
 # ==========================================
 # 2. DETERMINISTIC ATS KEYWORD SCORER
@@ -71,7 +64,6 @@ def normalize_text(text: str) -> str:
     cleaned = re.sub(r"[-_/]", " ", text.lower())
     cleaned = re.sub(r"[^\w\s]", "", cleaned)
     return " ".join(cleaned.split())
-
 
 def compute_keyword_match_score(resume_text: str, all_keywords: list[str]) -> tuple[int, int]:
     """
@@ -92,7 +84,6 @@ def compute_keyword_match_score(resume_text: str, all_keywords: list[str]) -> tu
 
     score = int(round((matched / len(all_keywords)) * 100))
     return min(100, score), matched
-
 
 # ==========================================
 # 3. GEMINI CALIBRATION & COVER LETTER ENGINE
@@ -118,40 +109,40 @@ def run_calibration(
         "   - DO NOT touch, modify, or generate bullets for CERTIFICATIONS, EDUCATION, or TECHNICAL SKILLS.\n"
         "   - Copy the exact original bullet text (without leading '•') into original_bullet.\n"
         "4. 100% KEYWORD COVERAGE RULE: Ensure EVERY SINGLE keyword listed in all_jd_keywords is either already present in the resume OR naturally woven into tailored_summary and rewritten_bullet so accepting all edits achieves a 100% keyword match!\n"
-        "5. COVER LETTER RULE (XYZ FORMAT): Write a crisp, natural, human-sounding 3-paragraph cover letter in `cover_letter` (separate paragraphs with a blank line; do NOT include 'Dear Hiring Manager' or 'Sincerely' as the document builder adds them automatically):\n"
+        "5. COVER LETTER RULE (XYZ FORMAT): Write a crisp, natural, human-sounding 3-paragraph cover letter in `cover_letter` (separate paragraphs with a blank line; do NOT include 'Dear Hiring Manager', 'Sincerely', or any forbidden clichés above):\n"
         "   - Paragraph 1: State interest in the target role and connect the candidate's core background and education directly to the company's needs.\n"
         "   - Paragraph 2: Showcase 2 to 3 concrete achievements from the resume written in clear XYZ style (Accomplished X, measured by Y, by doing Z) incorporating top JD keywords.\n"
         "   - Paragraph 3: Close concisely with enthusiasm to discuss how these results translate to the team.\n"
-        "6. STRICT HONESTY RULE: Never invent fake job titles, fake companies, fake certifications, or unverified metrics.\n\n"
-        "7. FILENAME METADATA: Extract the target job title into `target_role` and hiring company name into `target_company` from the Target Job Description (if missing, default to 'Role' and 'Company').\n\n"
+        "6. FILENAME METADATA: Extract the target job title into `target_role` and hiring company name into `target_company` from the Target Job Description (if missing, default to 'Role' and 'Company').\n"
+        "7. STRICT HONESTY RULE: Never invent fake job titles, fake companies, fake certifications, or unverified metrics.\n\n"
         f"CANDIDATE RESUME:\n{resume_text}\n\n"
         f"TARGET JOB DESCRIPTION:\n{jd_text}"
     )
-errors = []
-for model_name in [
-    "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-3.8-flash",
-    "gemini-2.5-flash",
-]:
-    for attempt in range(2):
-        try:
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=FullResumeCalibration,
-                    temperature=0.2,
-                ),
-            )
-            return FullResumeCalibration.model_validate_json(response.text)
-        except Exception as e:
-            errors.append(f"[{model_name} - try {attempt + 1}] {e}")
-            if "503" in str(e) or "429" in str(e):
-                time.sleep(2 * (attempt + 1))
-                continue
-            break
 
-raise RuntimeError("\n\n".join(errors))
+    errors = []
+    for model_name in [
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.8-flash",
+        "gemini-2.5-flash",
+    ]:
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=FullResumeCalibration,
+                        temperature=0.2,
+                    ),
+                )
+                return FullResumeCalibration.model_validate_json(response.text)
+            except Exception as e:
+                errors.append(f"[{model_name} - try {attempt + 1}] {e}")
+                if "503" in str(e) or "429" in str(e):
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                break
 
+    raise RuntimeError("\n\n".join(errors))

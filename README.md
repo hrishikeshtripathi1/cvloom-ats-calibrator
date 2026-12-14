@@ -1,22 +1,23 @@
 
-# CVLoom — Context-Aware ATS Resume & Cover Letter Calibrator
+# CVLoom — ATS Resume & Cover Letter Tailor
 
-An end-to-end NLP & GenAI web application that normalizes multi-layout candidate resumes, extracts critical Applicant Tracking System (ATS) keywords from target job descriptions, rewrites experience and project bullets in place using Google's XYZ formula, and generates a natural, cliché-free tailored cover letter—with live manual editing and selectable **`.pdf`** or **`.docx`** downloads named automatically by candidate, position, and company.
+A Streamlit web app that parses PDF resumes of different layouts, compares them against a job description, and suggests targeted bullet edits using Google's XYZ impact format. It also drafts a matching cover letter, lets you edit both documents directly in the browser, and exports clean `.pdf` or `.docx` files named after the candidate, role, and company.
 
-## Production Architecture
+## Project Structure
 
-- `app.py`: Streamlit SaaS UI, live ATS keyword radar, interactive upgrade queue, white-paper resume & cover letter previews, live manual text editors & selectable `.pdf` / `.docx` downloads
-- `parser.py`: PyMuPDF block-sorted text and embedded hyperlink extractor with LLM structural normalization across diverse resume layouts
-- `ai_engine.py`: Gemini structured-output calibration, Pydantic schemas, XYZ-formatted bullet rewrites, anti-cliché human-tone summary & cover letter generation, role/company extraction & deterministic ATS scoring
-- `doc_builder.py`: Fuzzy `difflib` in-place replacement, clickable hyperlink injection, pure-Python `fpdf2` PDF & `python-docx` Word builders for resumes and cover letters & dynamic filename generator
-- `requirements.txt`: Python dependencies (`streamlit`, `google-genai`, `pydantic`, `pymupdf`, `python-docx`, `python-dotenv`, `fpdf2`)
-- `.gitignore`: Protects `.env` API keys and local virtual environments
+- `app.py`: Streamlit interface with the live keyword matcher, bullet approval queue, document previews, manual text editors, and `.pdf` / `.docx` download options.
+- `parser.py`: Extracts text and embedded links from PDFs using PyMuPDF and standardizes different resume layouts into a consistent structure.
+- `ai_engine.py`: Uses the Gemini API with Pydantic schemas to score keyword matches, rewrite experience and project bullets, extract the job title and company name, and draft the cover letter.
+- `doc_builder.py`: Handles fuzzy in-place bullet replacement, clickable links, and `.pdf` (`fpdf2`) and `.docx` (`python-docx`) file generation.
+- `requirements.txt`: Required Python packages (`streamlit`, `google-genai`, `pydantic`, `pymupdf`, `python-docx`, `python-dotenv`, `fpdf2`).
+- `.gitignore`: Keeps `.env` API keys and local virtual environments out of version control.
 
 ## Run Locally
 
-1. Install dependencies: `pip install -r requirements.txt`
-2. Add `GEMINI_API_KEY=your_api_key` inside a `.env` file
-3. Launch the app: `streamlit run app.py`
+1. Install the dependencies: `pip install -r requirements.txt`
+2. Create a `.env` file in the root folder and add `GEMINI_API_KEY=your_api_key`
+3. Start the app: `streamlit run app.py`
+
 
 ## © Copyright & Usage
 

@@ -18,7 +18,7 @@ URL_OR_EMAIL_RE = re.compile(
 # ==========================================
 def replace_summary_in_resume(resume_text: str, new_summary: str) -> str:
     lines = resume_text.splitlines()
-    summary_headers = {
+    summary_headers ={
         "PROFESSIONAL SUMMARY",
         "SUMMARY",
         "PROFILE",

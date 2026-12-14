@@ -13,6 +13,8 @@ from doc_builder import (
     replace_summary_in_resume,
     build_ats_docx,
     build_cover_letter_docx,
+    build_ats_pdf,
+    build_cover_letter_pdf,
     build_safe_filename,
 )
 
@@ -345,18 +347,33 @@ with right_col:
                         st.rerun()
 
                  # Generate and download the formatted .docx Word document
-                docx_bytes = build_ats_docx(st.session_state.live_resume_text)
-                resume_filename = build_safe_filename(
+                resume_format = st.radio(
+                    "Choose Resume Download Format",
+                    ["PDF (.pdf)", "Word (.docx)"],
+                    horizontal=True,
+                    key="resume_format_radio",
+                )
+                base_resume_filename = build_safe_filename(
                     st.session_state.live_resume_text,
                     getattr(res, "target_role", "Role"),
                     getattr(res, "target_company", "Company"),
                     "Resume",
                 )
+
+                if resume_format == "PDF (.pdf)":
+                    resume_file_data = build_ats_pdf(st.session_state.live_resume_text)
+                    final_resume_name = base_resume_filename.replace(".docx", ".pdf")
+                    resume_mime = "application/pdf"
+                else:
+                    resume_file_data = build_ats_docx(st.session_state.live_resume_text)
+                    final_resume_name = base_resume_filename
+                    resume_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
                 st.download_button(
-                    f"⬇️ Download {resume_filename}",
-                    data=docx_bytes,
-                    file_name=resume_filename,
-                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    f"⬇️ Download {final_resume_name}",
+                    data=resume_file_data or b"",
+                    file_name=final_resume_name,
+                    mime=resume_mime,
                     type="primary",
                     use_container_width=True,
                     key="download_resume_btn",
@@ -406,26 +423,50 @@ with right_col:
                     if edited_cl != st.session_state.live_cover_letter:
                         st.session_state.live_cover_letter = edited_cl
                         st.rerun()
-                cl_docx_bytes = build_cover_letter_docx(
-                    st.session_state.live_resume_text,
-                    st.session_state.live_cover_letter,
-                    recipient_name=recipient_input,
+
+                cl_format = st.radio(
+                    "Choose Cover Letter Download Format",
+                    ["PDF (.pdf)", "Word (.docx)"],
+                    horizontal=True,
+                    key="cl_format_radio",
                 )
-                cl_filename = build_safe_filename(
+                base_cl_filename = build_safe_filename(
                     st.session_state.live_resume_text,
                     getattr(res, "target_role", "Role"),
                     getattr(res, "target_company", "Company"),
                     "Cover_Letter",
                 )
+
+                if cl_format == "PDF (.pdf)":
+                    cl_file_data = build_cover_letter_pdf(
+                        st.session_state.live_resume_text,
+                        st.session_state.live_cover_letter,
+                        recipient_name=recipient_input,
+                    )
+                    final_cl_name = base_cl_filename.replace(".docx", ".pdf")
+                    cl_mime = "application/pdf"
+                else:
+                    cl_file_data = build_cover_letter_docx(
+                        st.session_state.live_resume_text,
+                        st.session_state.live_cover_letter,
+                        recipient_name=recipient_input,
+                    )
+                    final_cl_name = base_cl_filename
+                    cl_mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
                 st.download_button(
-                    f"⬇️ Download {cl_filename}",
-                    data=cl_docx_bytes or b"",
-                    file_name=cl_filename,
-                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    f"⬇️ Download {final_cl_name}",
+                    data=cl_file_data or b"",
+                    file_name=final_cl_name,
+                    mime=cl_mime,
                     type="primary",
                     use_container_width=True,
                     key="download_cl_btn",
                 )
+
+            with tab3:
+                st.write(res.recruiter_pitch)
+
 
 
 

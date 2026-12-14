@@ -6,9 +6,9 @@ from docx.shared import Pt, Inches               # Controls font sizes and page 
 from docx.enum.text import WD_TAB_ALIGNMENT      # Aligns dates and locations cleanly to the right margin
 from docx.oxml import OxmlElement                # Creates low-level Word XML tags (borders and hyperlinks)
 from docx.oxml.ns import qn                      # Formats XML namespaces required by Microsoft Word
+from fpdf import FPDF                            # Generates pure-Python ATS-safe PDF files
 from parser import split_left_right, is_section_heading
 
-# Matches Markdown links [Label](URL), raw URLs, or email addresses
 URL_OR_EMAIL_RE = re.compile(
     r"(\[[^\]]+\]\([^)]+\)|(?:https?://|www\.)\S+|[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})"
 )
@@ -78,7 +78,6 @@ def smart_replace_in_resume(resume_text: str, target_bullet: str, replacement_bu
 # 3. WORD XML HELPERS (BORDERS & HYPERLINKS)
 # ==========================================
 def add_bottom_border(paragraph):
-    """Draws a thin horizontal divider line underneath headers."""
     pPr = paragraph._p.get_or_add_pPr()
     pBdr = OxmlElement("w:pBdr")
     bottom = OxmlElement("w:bottom")
@@ -90,7 +89,6 @@ def add_bottom_border(paragraph):
     pPr.append(pBdr)
 
 def add_hyperlink(paragraph, url: str, display_text: str, bold: bool = False):
-    """Injects a clickable, ATS-safe hyperlink into a Word paragraph."""
     part = paragraph.part
     r_id = part.relate_to(
         url,
@@ -122,7 +120,6 @@ def add_hyperlink(paragraph, url: str, display_text: str, bold: bool = False):
     paragraph._p.append(hyperlink)
 
 def add_text_with_links(paragraph, text: str, bold: bool = False, italic: bool = False):
-    """Renders [Label](URL) as clean clickable labels, plus raw URLs/emails."""
     parts = URL_OR_EMAIL_RE.split(text)
     for part in parts:
         if not part:
@@ -153,7 +150,6 @@ def add_text_with_links(paragraph, text: str, bold: bool = False, italic: bool =
 # 4. ATS RESUME .DOCX GENERATOR
 # ==========================================
 def build_ats_docx(resume_text: str) -> bytes:
-    """Converts the calibrated resume text into an ATS-friendly .docx file."""
     doc = Document()
 
     for section in doc.sections:
@@ -246,10 +242,6 @@ def build_ats_docx(resume_text: str) -> bytes:
 # 5. MATCHING ATS COVER LETTER .DOCX GENERATOR
 # ==========================================
 def build_cover_letter_docx(resume_text: str, cover_letter_body: str, recipient_name: str = "") -> bytes:
-    """
-    Builds an ATS-safe executive .docx cover letter matching the exact header,
-    font (Calibri), and single-column structure of the candidate's resume.
-    """
     doc = Document()
 
     for section in doc.sections:
@@ -312,13 +304,170 @@ def build_cover_letter_docx(resume_text: str, cover_letter_body: str, recipient_
     return buffer.getvalue()
 
 # ==========================================
-# 6. DYNAMIC SAFE FILENAME BUILDER
+# 6. PURE-PYTHON ATS PDF GENERATORS (RESUME & COVER LETTER)
+# ==========================================
+def _sanitize_pdf_text(text: str) -> str:
+    replacements = {
+        "•": "-",
+        "–": "-",
+        "—": "-",
+        "’": "'",
+        "‘": "'",
+        "“": '"',
+        "”": '"',
+        "…": "...",
+    }
+    for k, v in replacements.items():
+        text = text.replace(k, v)
+    return text.encode("latin-1", "replace").decode("latin-1")
+
+def _write_line_with_links_pdf(pdf: FPDF, text: str, font_style: str = "", font_size: int = 10, line_h: float = 5.0):
+    parts = URL_OR_EMAIL_RE.split(text)
+    for part in parts:
+        if not part:
+            continue
+        md_match = re.fullmatch(r"\[([^\]]+)\]\(([^)]+)\)", part)
+        if md_match:
+            label, raw_url = md_match.group(1).strip(), md_match.group(2).strip()
+            href = raw_url if raw_url.startswith(("http://", "https://", "mailto:")) else f"https://{raw_url}"
+            pdf.set_text_color(29, 78, 216)
+            pdf.set_font("Helvetica", font_style + "U", font_size)
+            pdf.write(line_h, _sanitize_pdf_text(label), link=href)
+            pdf.set_text_color(30, 41, 59)
+            pdf.set_font("Helvetica", font_style, font_size)
+        elif URL_OR_EMAIL_RE.fullmatch(part):
+            clean_part = part.rstrip(".,;)")
+            href = f"mailto:{clean_part}" if "@" in clean_part and not clean_part.startswith("http") else (
+                clean_part if clean_part.startswith("http") else f"https://{clean_part}"
+            )
+            pdf.set_text_color(29, 78, 216)
+            pdf.set_font("Helvetica", font_style + "U", font_size)
+            pdf.write(line_h, _sanitize_pdf_text(clean_part), link=href)
+            pdf.set_text_color(30, 41, 59)
+            pdf.set_font("Helvetica", font_style, font_size)
+        else:
+            pdf.set_font("Helvetica", font_style, font_size)
+            pdf.write(line_h, _sanitize_pdf_text(part))
+    pdf.ln(line_h)
+
+def build_ats_pdf(resume_text: str) -> bytes:
+    pdf = FPDF(format="Letter")
+    pdf.set_margins(12.7, 11.5, 12.7)
+    pdf.set_auto_page_break(auto=True, margin=11.5)
+    pdf.add_page()
+    pdf.set_text_color(30, 41, 59)
+
+    lines = [" ".join(l.replace("\t", " ").split()) for l in resume_text.splitlines() if l.strip()]
+    prev_was_company_row = False
+
+    for idx, line in enumerate(lines):
+        if idx == 0:
+            pdf.set_font("Helvetica", "B", 15)
+            pdf.cell(0, 7, _sanitize_pdf_text(line), new_x="LMARGIN", new_y="NEXT")
+            prev_was_company_row = False
+
+        elif is_section_heading(line):
+            pdf.ln(2.5)
+            pdf.set_font("Helvetica", "B", 10.5)
+            pdf.cell(0, 5.5, _sanitize_pdf_text(line.upper()), new_x="LMARGIN", new_y="NEXT")
+            y = pdf.get_y()
+            pdf.set_draw_color(30, 41, 59)
+            pdf.line(12.7, y, 215.9 - 12.7, y)
+            pdf.ln(1.5)
+            prev_was_company_row = False
+
+        elif line.startswith(("•", "-", "*")):
+            clean_b = f"- {line.lstrip('•-* ').strip()}"
+            pdf.set_x(16)
+            _write_line_with_links_pdf(pdf, clean_b, font_style="", font_size=9.5, line_h=4.6)
+            prev_was_company_row = False
+
+        else:
+            left_txt, right_txt = split_left_right(line)
+
+            if " || " in line or line.endswith(" ||"):
+                pdf.set_font("Helvetica", "I", 9.5)
+                pdf.cell(0, 4.8, _sanitize_pdf_text(left_txt), align="L")
+                if right_txt:
+                    pdf.set_x(12.7)
+                    pdf.cell(0, 4.8, _sanitize_pdf_text(right_txt), align="R")
+                pdf.ln(4.8)
+                prev_was_company_row = False
+
+            elif right_txt and left_txt.endswith(":"):
+                pdf.set_font("Helvetica", "B", 9.5)
+                pdf.cell(48, 4.8, _sanitize_pdf_text(left_txt))
+                pdf.set_font("Helvetica", "", 9.5)
+                pdf.multi_cell(0, 4.8, _sanitize_pdf_text(right_txt))
+                prev_was_company_row = False
+
+            elif right_txt:
+                pdf.ln(1.5)
+                pdf.set_font("Helvetica", "B", 10)
+                pdf.cell(0, 5, _sanitize_pdf_text(left_txt), align="L")
+                pdf.set_x(12.7)
+                pdf.set_font("Helvetica", "", 9.5)
+                pdf.cell(0, 5, _sanitize_pdf_text(right_txt), align="R")
+                pdf.ln(5)
+                prev_was_company_row = True
+
+            elif prev_was_company_row:
+                pdf.set_font("Helvetica", "I", 9.5)
+                pdf.cell(0, 4.8, _sanitize_pdf_text(line), new_x="LMARGIN", new_y="NEXT")
+                prev_was_company_row = False
+
+            else:
+                is_project_title = "|" in line and idx > 1
+                _write_line_with_links_pdf(pdf, line, font_style="B" if is_project_title else "", font_size=9.5, line_h=4.6)
+                prev_was_company_row = False
+
+    return bytes(pdf.output())
+
+def build_cover_letter_pdf(resume_text: str, cover_letter_body: str, recipient_name: str = "") -> bytes:
+    pdf = FPDF(format="Letter")
+    pdf.set_margins(16.5, 15, 16.5)
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+    pdf.set_text_color(30, 41, 59)
+
+    lines = [l.strip() for l in resume_text.splitlines() if l.strip()]
+    candidate_name = lines[0] if len(lines) > 0 else ""
+    contact_line = lines[1] if len(lines) > 1 else ""
+
+    if candidate_name:
+        pdf.set_font("Helvetica", "B", 15)
+        pdf.cell(0, 7, _sanitize_pdf_text(candidate_name), new_x="LMARGIN", new_y="NEXT")
+
+    if contact_line:
+        _write_line_with_links_pdf(pdf, contact_line, font_style="", font_size=9.5, line_h=5)
+        y = pdf.get_y() + 1
+        pdf.set_draw_color(30, 41, 59)
+        pdf.line(16.5, y, 215.9 - 16.5, y)
+        pdf.ln(6)
+
+    salutation = f"Dear {recipient_name.strip()}," if recipient_name.strip() else "Dear Hiring Manager,"
+    pdf.set_font("Helvetica", "", 10.5)
+    pdf.cell(0, 6, _sanitize_pdf_text(salutation), new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
+
+    for para in cover_letter_body.strip().split("\n\n"):
+        clean_p = " ".join(para.split())
+        if not clean_p or clean_p.lower().startswith(("dear ", "sincerely")):
+            continue
+        pdf.multi_cell(0, 5.5, _sanitize_pdf_text(clean_p))
+        pdf.ln(3.5)
+
+    pdf.ln(2)
+    pdf.cell(0, 5.5, "Sincerely,", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "B", 10.5)
+    pdf.cell(0, 5.5, _sanitize_pdf_text(candidate_name), new_x="LMARGIN", new_y="NEXT")
+
+    return bytes(pdf.output())
+
+# ==========================================
+# 7. DYNAMIC SAFE FILENAME BUILDER
 # ==========================================
 def build_safe_filename(resume_text: str, role: str, company: str, doc_type: str) -> str:
-    """
-    Dynamically builds a clean filename from the candidate's name, target role,
-    and target company (e.g., 'Jane_Doe_Data_Scientist_Acme_Resume.docx').
-    """
     lines = [l.strip() for l in resume_text.splitlines() if l.strip()]
     raw_name = lines[0] if lines else "Candidate"
 

@@ -5,3 +5,4 @@ pydantic
 scikit-learn
 python-dotenv
 python-docx
+fpdf2

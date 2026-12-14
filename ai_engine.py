@@ -127,12 +127,14 @@ def run_calibration(
         f"CANDIDATE RESUME:\n{resume_text}\n\n"
         f"TARGET JOB DESCRIPTION:\n{jd_text}"
     )
-    errors = []
-    for model_name in [
-        "gemini-3.5-flash-lite",
-        "gemini-3.5-flash",
-        "gemini-3.8-flash",
-    ]:
+errors = []
+for model_name in [
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.8-flash",
+    "gemini-2.5-flash",
+]:
+    for attempt in range(2):
         try:
             response = client.models.generate_content(
                 model=model_name,
@@ -145,8 +147,11 @@ def run_calibration(
             )
             return FullResumeCalibration.model_validate_json(response.text)
         except Exception as e:
-            errors.append(f"[{model_name}] {e}")
-            time.sleep(1)
-            continue
+            errors.append(f"[{model_name} - try {attempt + 1}] {e}")
+            if "503" in str(e) or "429" in str(e):
+                time.sleep(2 * (attempt + 1))
+                continue
+            break
 
-    raise RuntimeError("\n\n".join(errors))
+raise RuntimeError("\n\n".join(errors))
+

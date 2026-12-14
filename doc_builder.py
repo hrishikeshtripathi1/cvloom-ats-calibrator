@@ -18,7 +18,7 @@ URL_OR_EMAIL_RE = re.compile(
 # ==========================================
 def replace_summary_in_resume(resume_text: str, new_summary: str) -> str:
     lines = resume_text.splitlines()
-    summary_headers ={
+    summary_headers = {
         "PROFESSIONAL SUMMARY",
         "SUMMARY",
         "PROFILE",
@@ -170,75 +170,69 @@ def build_ats_docx(resume_text: str) -> bytes:
     prev_was_company_row = False
 
     for idx, line in enumerate(lines):
-        pdf.set_x(12.7)  # Always reset horizontal cursor to left margin before each line
+        p = doc.add_paragraph()
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(1.5)
+        p.paragraph_format.line_spacing = 1.05
+        p.paragraph_format.tab_stops.add_tab_stop(Inches(7.5), WD_TAB_ALIGNMENT.RIGHT)
 
         if idx == 0:
-            pdf.set_font("Helvetica", "B", 15)
-            pdf.cell(0, 7, _sanitize_pdf_text(line), new_x="LMARGIN", new_y="NEXT")
+            run = p.add_run(line)
+            run.bold = True
+            run.font.size = Pt(15)
             prev_was_company_row = False
 
         elif is_section_heading(line):
-            pdf.ln(2.5)
-            pdf.set_font("Helvetica", "B", 10.5)
-            pdf.cell(0, 5.5, _sanitize_pdf_text(line.upper()), new_x="LMARGIN", new_y="NEXT")
-            y = pdf.get_y()
-            pdf.set_draw_color(30, 41, 59)
-            pdf.line(12.7, y, 215.9 - 12.7, y)
-            pdf.ln(1.5)
+            p.paragraph_format.space_before = Pt(6)
+            p.paragraph_format.space_after = Pt(2)
+            p.paragraph_format.keep_with_next = True
+            run = p.add_run(line.upper())
+            run.bold = True
+            run.font.size = Pt(10.5)
+            add_bottom_border(p)
             prev_was_company_row = False
 
         elif line.startswith(("•", "-", "*")):
-            clean_b = f"- {line.lstrip('•-* ').strip()}"
-            pdf.set_x(16)
-            _write_line_with_links_pdf(pdf, clean_b, font_style="", font_size=9.5, line_h=4.6)
+            p.paragraph_format.left_indent = Inches(0.18)
+            p.paragraph_format.first_line_indent = Inches(-0.12)
+            add_text_with_links(p, f"• {line.lstrip('•-* ').strip()}")
             prev_was_company_row = False
 
         else:
             left_txt, right_txt = split_left_right(line)
 
             if " || " in line or line.endswith(" ||"):
-                pdf.set_font("Helvetica", "I", 9.5)
-                pdf.cell(0, 4.8, _sanitize_pdf_text(left_txt), align="L")
+                add_text_with_links(p, left_txt, italic=True)
                 if right_txt:
-                    pdf.set_x(12.7)
-                    pdf.cell(0, 4.8, _sanitize_pdf_text(right_txt), align="R")
-                pdf.ln(4.8)
+                    p.add_run("\t")
+                    add_text_with_links(p, right_txt, italic=True)
                 prev_was_company_row = False
 
             elif right_txt and left_txt.endswith(":"):
-                # Safe inline write: prevents long skill headers from overlapping or running out of width
-                pdf.set_x(12.7)
-                pdf.set_font("Helvetica", "B", 9.5)
-                pdf.write(4.8, _sanitize_pdf_text(left_txt) + " ")
-                pdf.set_font("Helvetica", "", 9.5)
-                pdf.write(4.8, _sanitize_pdf_text(right_txt))
-                pdf.ln(4.8)
+                p.paragraph_format.tab_stops.clear_all()
+                p.paragraph_format.tab_stops.add_tab_stop(Inches(2.1), WD_TAB_ALIGNMENT.LEFT)
+                r1 = p.add_run(left_txt)
+                r1.bold = True
+                p.add_run("\t")
+                add_text_with_links(p, right_txt)
                 prev_was_company_row = False
 
             elif right_txt:
-                pdf.ln(1.5)
-                pdf.set_font("Helvetica", "B", 10)
-                pdf.cell(0, 5, _sanitize_pdf_text(left_txt), align="L")
-                pdf.set_x(12.7)
-                pdf.set_font("Helvetica", "", 9.5)
-                pdf.cell(0, 5, _sanitize_pdf_text(right_txt), align="R")
-                pdf.ln(5)
+                p.paragraph_format.space_before = Pt(4)
+                p.paragraph_format.keep_with_next = True
+                add_text_with_links(p, left_txt, bold=True)
+                p.add_run(f"\t{right_txt}")
                 prev_was_company_row = True
 
             elif prev_was_company_row:
-                pdf.set_font("Helvetica", "I", 9.5)
-                pdf.cell(0, 4.8, _sanitize_pdf_text(line), new_x="LMARGIN", new_y="NEXT")
+                add_text_with_links(p, line, italic=True)
                 prev_was_company_row = False
 
             else:
                 is_project_title = "|" in line and idx > 1
-                _write_line_with_links_pdf(pdf, line, font_style="B" if is_project_title else "", font_size=9.5, line_h=4.6)
+                add_text_with_links(p, line, bold=is_project_title)
                 prev_was_company_row = False
-<<<<<<< HEAD
-=======
 
-
->>>>>>> 756b58b93ce7c582df5e504f682e997450f5ea22
     buffer = BytesIO()
     doc.save(buffer)
     buffer.seek(0)
@@ -309,7 +303,6 @@ def build_cover_letter_docx(resume_text: str, cover_letter_body: str, recipient_
     buffer.seek(0)
     return buffer.getvalue()
 
-# ==========================================
 # ==========================================
 # 6. PURE-PYTHON ATS PDF GENERATORS (RESUME & COVER LETTER)
 # ==========================================
@@ -488,3 +481,18 @@ def build_cover_letter_pdf(resume_text: str, cover_letter_body: str, recipient_n
 
     return bytes(pdf.output())
 
+# ==========================================
+# 7. DYNAMIC SAFE FILENAME BUILDER
+# ==========================================
+def build_safe_filename(resume_text: str, role: str, company: str, doc_type: str) -> str:
+    lines = [l.strip() for l in resume_text.splitlines() if l.strip()]
+    raw_name = lines[0] if lines else "Candidate"
+
+    def _clean(part: str, fallback: str) -> str:
+        cleaned = re.sub(r"[^A-Za-z0-9]+", "_", part.strip()).strip("_")
+        return cleaned if cleaned else fallback
+
+    user_part = _clean(raw_name, "Candidate")
+    role_part = _clean(role, "Role")
+    comp_part = _clean(company, "Company")
+    return f"{user_part}_{role_part}_{comp_part}_{doc_type}.docx"

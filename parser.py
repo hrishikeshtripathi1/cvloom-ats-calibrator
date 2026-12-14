@@ -125,8 +125,14 @@ def parse_and_normalize_resume(client: genai.Client, uploaded_file) -> str:
         f"RAW RESUME TEXT:\n{raw_text}"
     )
 
-    errors = []
-    for model_name in ["gemini-3.5-flash-lite", "gemini-3.5-flash"]:
+errors = []
+for model_name in [
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.8-flash",
+    "gemini-2.5-flash",
+]:
+    for attempt in range(2):
         try:
             response = client.models.generate_content(
                 model=model_name,
@@ -140,10 +146,13 @@ def parse_and_normalize_resume(client: genai.Client, uploaded_file) -> str:
             parsed = ParsedResume.model_validate_json(response.text)
             return format_canonical_resume(parsed)
         except Exception as e:
-            errors.append(f"[{model_name}] {e}")
-            continue
+            errors.append(f"[{model_name} - try {attempt + 1}] {e}")
+            if "503" in str(e) or "429" in str(e):
+                time.sleep(2 * (attempt + 1))
+                continue
+            break
 
-    raise RuntimeError("\n\n".join(errors))
+raise RuntimeError("\n\n".join(errors))
 
 
 # ==========================================

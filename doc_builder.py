@@ -18,7 +18,7 @@ URL_OR_EMAIL_RE = re.compile(
 # ==========================================
 def replace_summary_in_resume(resume_text: str, new_summary: str) -> str:
     lines = resume_text.splitlines()
-    summary_headers = {
+    summary_headers ={
         "PROFESSIONAL SUMMARY",
         "SUMMARY",
         "PROFILE",
@@ -234,6 +234,11 @@ def build_ats_docx(resume_text: str) -> bytes:
                 is_project_title = "|" in line and idx > 1
                 _write_line_with_links_pdf(pdf, line, font_style="B" if is_project_title else "", font_size=9.5, line_h=4.6)
                 prev_was_company_row = False
+<<<<<<< HEAD
+=======
+
+
+>>>>>>> 756b58b93ce7c582df5e504f682e997450f5ea22
     buffer = BytesIO()
     doc.save(buffer)
     buffer.seek(0)

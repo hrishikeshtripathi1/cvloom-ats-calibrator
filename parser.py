@@ -1,10 +1,11 @@
 import re                                  # Used for splitting lines into left/right columns
-import pymupdf                             # PyMuPDF: extracts sorted text blocks and hidden hyperlinks from PDFs
+import time                                # Pauses briefly between retries during 503/429 spikes
+import pymupdf                             # PyMuPDF: extracts sorted text blocks and hidden hyperlinks
 from pydantic import BaseModel, Field      # Enforces strict structured JSON output from Gemini
 from google import genai                   # Official Google Gemini SDK
 from google.genai import types             # Configuration types for Gemini API calls
 
-# Recognized section headings (case-insensitive) for UI preview and Word formatting
+# Recognized section headings (case-insensitive) for UI preview and document formatting
 KNOWN_SECTION_HEADERS = {
     "PROFESSIONAL SUMMARY", "SUMMARY", "PROFILE", "EXECUTIVE SUMMARY", "OBJECTIVE",
     "PROFESSIONAL EXPERIENCE", "WORK EXPERIENCE", "EXPERIENCE", "EMPLOYMENT HISTORY",
@@ -16,7 +17,6 @@ KNOWN_SECTION_HEADERS = {
     "EXTRACURRICULAR ACTIVITIES", "LEADERSHIP"
 }
 
-
 # ==========================================
 # 1. PYDANTIC RESUME SCHEMA
 # ==========================================
@@ -27,7 +27,6 @@ class ExperienceEntry(BaseModel):
     location: str = Field(description="City, State/Country, or Remote (empty string if none).")
     bullets: list[str] = Field(description="Clean achievement bullets without leading bullet symbols.")
 
-
 class ProjectEntry(BaseModel):
     project_name: str = Field(
         description="Project title with a clean Markdown link if a URL exists (e.g., 'Project Title | [GitHub](https://...)' or 'Project Title | [Live Demo](https://...)')."
@@ -35,14 +34,16 @@ class ProjectEntry(BaseModel):
     tech_stack_or_subtitle: str = Field(
         description="Tech stack or short subtitle if present (empty string if none)."
     )
-    date_range: str = Field(description="Project dates if present (empty string if none).")
-    bullets: list[str] = Field(description="Project description bullets without leading bullet symbols.")
-
+    date_range: str = Field(
+        description="Project dates if present (empty string if none)."
+    )
+    bullets: list[str] = Field(
+        description="Project description bullets without leading bullet symbols."
+    )
 
 class SkillCategory(BaseModel):
     category: str = Field(description="Skill category label without trailing colon, e.g. 'Languages'.")
     skills: str = Field(description="Comma-separated skills in that category.")
-
 
 class EducationEntry(BaseModel):
     institution: str = Field(description="University or institution name.")
@@ -50,28 +51,22 @@ class EducationEntry(BaseModel):
     date_range: str = Field(description="Graduation or study dates.")
     location_and_gpa: str = Field(description="Location and/or GPA/CGPA, e.g. 'Toronto, ON | CGPA: 3.02/4.0'.")
 
-
 class ExtraSection(BaseModel):
     section_title: str = Field(description="Section title in UPPERCASE, e.g. 'VOLUNTEER EXPERIENCE' or 'PUBLICATIONS'.")
     items: list[str] = Field(description="Lines or bullets in this section preserved accurately.")
 
-
 class ParsedResume(BaseModel):
     full_name: str
-    contact_line: str = Field(description="Single pipe-separated contact line using clean Markdown links for web URLs: Location | Phone | Email | [Platform or Site Name](https://...)")
+    contact_line: str = Field(
+        description="Single pipe-separated contact line using clean Markdown links for web URLs: Location | Phone | Email | [Platform or Site Name](https://...)"
+    )
     professional_summary: str = Field(description="Existing summary paragraph (empty string if none).")
     experience: list[ExperienceEntry] = Field(default_factory=list)
-    projects: list[ExperienceEntry] = Field(default_factory=list)
+    projects: list[ProjectEntry] = Field(default_factory=list)
     skills: list[SkillCategory] = Field(default_factory=list)
     education: list[EducationEntry] = Field(default_factory=list)
     certifications: list[str] = Field(default_factory=list, description="Exact certifications & licenses preserved verbatim.")
     extra_sections: list[ExtraSection] = Field(default_factory=list, description="Any remaining sections like Volunteer Experience, Awards, Publications.")
-
-
-# Fix type annotation for projects list on ParsedResume
-ParsedResume.model_fields["projects"].annotation = list[ProjectEntry]
-ParsedResume.model_rebuild(force=True)
-
 
 # ==========================================
 # 2. PDF TEXT & HYPERLINK EXTRACTOR
@@ -79,7 +74,7 @@ ParsedResume.model_rebuild(force=True)
 def extract_raw_pdf_text(uploaded_file) -> str:
     """
     Reads an uploaded PDF in memory, extracts sorted text blocks across every page,
-    and collects ALL embedded clickable hyperlinks (LinkedIn, GitHub, portfolios, project demos, etc.).
+    and collects all embedded clickable hyperlinks.
     """
     pdf_bytes = uploaded_file.getvalue()
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
@@ -87,9 +82,7 @@ def extract_raw_pdf_text(uploaded_file) -> str:
     embedded_links = []
 
     for page in doc:
-        # sort=True ensures top-to-bottom, left-to-right block order
         pages_text.append(page.get_text("text", sort=True))
-        # Extract every hidden hyperlink annotation on the page regardless of domain
         for link in page.get_links():
             uri = link.get("uri")
             if uri:
@@ -97,19 +90,16 @@ def extract_raw_pdf_text(uploaded_file) -> str:
 
     full_text = "\n".join(pages_text)
     if embedded_links:
-        # Deduplicate links while preserving order and append them for Gemini to map
         unique_links = list(dict.fromkeys(embedded_links))
         full_text += "\n\nEMBEDDED PDF HYPERLINKS:\n" + "\n".join(unique_links)
     return full_text
 
-
 # ==========================================
-# 3. LLM STRUCTURAL NORMALIZER
+# 3. LLM STRUCTURAL NORMALIZER (WITH 503 RETRY)
 # ==========================================
 def parse_and_normalize_resume(client: genai.Client, uploaded_file) -> str:
     """
-    Converts ANY resume layout (1-column, 2-column, Title Case, lowercase, reordered PDF blocks)
-    into our canonical ATS structure:
+    Converts any resume layout into our canonical ATS section order:
     Summary -> Experience -> Projects -> Skills -> Education -> Certifications -> Extras.
     """
     raw_text = extract_raw_pdf_text(uploaded_file)
@@ -125,41 +115,40 @@ def parse_and_normalize_resume(client: genai.Client, uploaded_file) -> str:
         f"RAW RESUME TEXT:\n{raw_text}"
     )
 
-errors = []
-for model_name in [
-    "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-3.8-flash",
-    "gemini-2.5-flash",
-]:
-    for attempt in range(2):
-        try:
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=ParsedResume,
-                    temperature=0.0,
-                ),
-            )
-            parsed = ParsedResume.model_validate_json(response.text)
-            return format_canonical_resume(parsed)
-        except Exception as e:
-            errors.append(f"[{model_name} - try {attempt + 1}] {e}")
-            if "503" in str(e) or "429" in str(e):
-                time.sleep(2 * (attempt + 1))
-                continue
-            break
+    errors = []
+    for model_name in [
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.8-flash",
+        "gemini-2.5-flash",
+    ]:
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=ParsedResume,
+                        temperature=0.0,
+                    ),
+                )
+                parsed = ParsedResume.model_validate_json(response.text)
+                return format_canonical_resume(parsed)
+            except Exception as e:
+                errors.append(f"[{model_name} - try {attempt + 1}] {e}")
+                if "503" in str(e) or "429" in str(e):
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                break
 
-raise RuntimeError("\n\n".join(errors))
-
+    raise RuntimeError("\n\n".join(errors))
 
 # ==========================================
 # 4. CANONICAL TEXT FORMATTER & HELPERS
 # ==========================================
 def format_canonical_resume(p: ParsedResume) -> str:
-    """Renders ParsedResume into the clean standardized format used by the UI and .docx builder."""
+    """Renders ParsedResume into the clean standardized format used by the UI and exporters."""
     out = [p.full_name.strip(), p.contact_line.strip()]
 
     if p.professional_summary.strip():
@@ -225,7 +214,6 @@ def format_canonical_resume(p: ParsedResume) -> str:
 
     return "\n".join(out).strip()
 
-
 def is_section_heading(line: str) -> bool:
     """Detects both ALL-CAPS headings and known Title-Case/lowercase headings."""
     clean = line.strip().rstrip(":")
@@ -234,7 +222,6 @@ def is_section_heading(line: str) -> bool:
     if clean.upper() in KNOWN_SECTION_HEADERS:
         return True
     return clean.isupper() and not clean.startswith(("•", "-", "*")) and "|" not in clean
-
 
 def split_left_right(line: str) -> tuple[str, str]:
     """Splits a line into (left_text, right_text) using explicit delimiters or trailing dates."""

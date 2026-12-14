@@ -170,67 +170,71 @@ def build_ats_docx(resume_text: str) -> bytes:
     prev_was_company_row = False
 
     for idx, line in enumerate(lines):
-        p = doc.add_paragraph()
-        p.paragraph_format.space_before = Pt(0)
-        p.paragraph_format.space_after = Pt(1.5)
-        p.paragraph_format.line_spacing = 1.05
-        p.paragraph_format.tab_stops.add_tab_stop(Inches(7.5), WD_TAB_ALIGNMENT.RIGHT)
+        pdf.set_x(12.7)  # Always reset horizontal cursor to left margin before each line
 
         if idx == 0:
-            run = p.add_run(line)
-            run.bold = True
-            run.font.size = Pt(15)
+            pdf.set_font("Helvetica", "B", 15)
+            pdf.cell(0, 7, _sanitize_pdf_text(line), new_x="LMARGIN", new_y="NEXT")
             prev_was_company_row = False
 
         elif is_section_heading(line):
-            p.paragraph_format.space_before = Pt(6)
-            p.paragraph_format.space_after = Pt(2)
-            p.paragraph_format.keep_with_next = True
-            run = p.add_run(line.upper())
-            run.bold = True
-            run.font.size = Pt(10.5)
-            add_bottom_border(p)
+            pdf.ln(2.5)
+            pdf.set_font("Helvetica", "B", 10.5)
+            pdf.cell(0, 5.5, _sanitize_pdf_text(line.upper()), new_x="LMARGIN", new_y="NEXT")
+            y = pdf.get_y()
+            pdf.set_draw_color(30, 41, 59)
+            pdf.line(12.7, y, 215.9 - 12.7, y)
+            pdf.ln(1.5)
             prev_was_company_row = False
 
         elif line.startswith(("•", "-", "*")):
-            p.paragraph_format.left_indent = Inches(0.18)
-            p.paragraph_format.first_line_indent = Inches(-0.12)
-            add_text_with_links(p, f"• {line.lstrip('•-* ').strip()}")
+            clean_b = f"- {line.lstrip('•-* ').strip()}"
+            pdf.set_x(16)
+            _write_line_with_links_pdf(pdf, clean_b, font_style="", font_size=9.5, line_h=4.6)
             prev_was_company_row = False
 
         else:
             left_txt, right_txt = split_left_right(line)
+
             if " || " in line or line.endswith(" ||"):
-                add_text_with_links(p, left_txt, italic=True)
+                pdf.set_font("Helvetica", "I", 9.5)
+                pdf.cell(0, 4.8, _sanitize_pdf_text(left_txt), align="L")
                 if right_txt:
-                    p.add_run("\t")
-                    add_text_with_links(p, right_txt, italic=True)
+                    pdf.set_x(12.7)
+                    pdf.cell(0, 4.8, _sanitize_pdf_text(right_txt), align="R")
+                pdf.ln(4.8)
                 prev_was_company_row = False
 
             elif right_txt and left_txt.endswith(":"):
-                p.paragraph_format.tab_stops.clear_all()
-                p.paragraph_format.tab_stops.add_tab_stop(Inches(2.1), WD_TAB_ALIGNMENT.LEFT)
-                r1 = p.add_run(left_txt)
-                r1.bold = True
-                p.add_run("\t")
-                add_text_with_links(p, right_txt)
+                # Safe inline write: prevents long skill headers from overlapping or running out of width
+                pdf.set_x(12.7)
+                pdf.set_font("Helvetica", "B", 9.5)
+                pdf.write(4.8, _sanitize_pdf_text(left_txt) + " ")
+                pdf.set_font("Helvetica", "", 9.5)
+                pdf.write(4.8, _sanitize_pdf_text(right_txt))
+                pdf.ln(4.8)
                 prev_was_company_row = False
 
             elif right_txt:
-                p.paragraph_format.space_before = Pt(4)
-                p.paragraph_format.keep_with_next = True
-                add_text_with_links(p, left_txt, bold=True)
-                p.add_run(f"\t{right_txt}")
+                pdf.ln(1.5)
+                pdf.set_font("Helvetica", "B", 10)
+                pdf.cell(0, 5, _sanitize_pdf_text(left_txt), align="L")
+                pdf.set_x(12.7)
+                pdf.set_font("Helvetica", "", 9.5)
+                pdf.cell(0, 5, _sanitize_pdf_text(right_txt), align="R")
+                pdf.ln(5)
                 prev_was_company_row = True
 
             elif prev_was_company_row:
-                add_text_with_links(p, line, italic=True)
+                pdf.set_font("Helvetica", "I", 9.5)
+                pdf.cell(0, 4.8, _sanitize_pdf_text(line), new_x="LMARGIN", new_y="NEXT")
                 prev_was_company_row = False
 
             else:
                 is_project_title = "|" in line and idx > 1
-                add_text_with_links(p, line, bold=is_project_title)
+                _write_line_with_links_pdf(pdf, line, font_style="B" if is_project_title else "", font_size=9.5, line_h=4.6)
                 prev_was_company_row = False
+
 
     buffer = BytesIO()
     doc.save(buffer)

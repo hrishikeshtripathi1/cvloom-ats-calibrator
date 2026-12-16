@@ -12,6 +12,7 @@ A Streamlit web app that parses PDF resumes of different layouts, compares them 
 - `requirements.txt`: Required Python packages (`streamlit`, `google-genai`, `pydantic`, `pymupdf`, `python-docx`, `python-dotenv`, `fpdf2`).
 - `.gitignore`: Keeps `.env` API keys and local virtual environments out of version control.
 
+
 ## Run Locally
 
 1. Install the dependencies: `pip install -r requirements.txt`
